@@ -5,14 +5,14 @@
  * UNIX Serial Port Mouse Driver
  * 
  * This driver opens a serial port directly, and interprets serial data.
- * Microsoft, PC, Logitech and PS/2 mice are supported.
+ * Microsoft, serial IntelliMouse, PC, Logitech and PS/2 mice are supported.
  * The PS/2 mouse is supported by using the /dev/psaux device.
  *
  * The following environment variables control the mouse type expected
  * and the serial port to open.
  *
  * Environment Var      Default	        Allowed
- * MOUSE_TYPE           pc              ms, pc, logi, ps2
+ * MOUSE_TYPE           see below       ms, mswheel, pc, logi, ps2
  * MOUSE_PORT           see below       'none', any serial port or /dev/psaux, /dev/mouse
  */
 #include <stdio.h>
@@ -65,6 +65,7 @@
 #define	XSET			1		/* setting x delta */
 #define	YSET			2		/* setting y delta */
 #define	XADD			3		/* adjusting x delta */
+#define	WHEEL			5		/* waiting for IntelliMouse extension */
 #define	YADD			4		/* adjusting y delta */
 
 /* values in the bytes returned by the mouse for the buttons*/
@@ -74,6 +75,7 @@
 
 #define	MS_LEFT_BUTTON		2
 #define MS_RIGHT_BUTTON		1
+#define MS_MIDDLE_BUTTON	4
 
 #define PS2_CTRL_BYTE		0x08
 #define PS2_LEFT_BUTTON		1
@@ -91,6 +93,9 @@
 /* local data*/
 static int		mouse_fd;	/* file descriptor for mouse */
 static int		state;		/* IDLE, XSET, ... */
+static int		wheel_mode;	/* explicitly enabled serial IntelliMouse */
+static int		wheel_release;	/* clear synthetic buttons after a burst */
+static int		wheel_ticks;	/* bounded extra detents from a single report */
 static int		buttons;	/* current mouse buttons pressed*/
 static int		availbuttons;	/* which buttons are available */
 static MWCOORD		xd;		/* change in x */
@@ -155,6 +160,7 @@ MOU_Open(MOUSEDEVICE *pmd)
 	if( !(type = getenv("MOUSE_TYPE")))
 		type = MOUSE_TYPE;
 
+	wheel_mode = !strcmp(type, "mswheel");
 	/* set button bits and parse procedure*/
 	if(!strcmp(type, "pc") || !strcmp(type, "logi")) {
 		/* pc or logitech mouse*/
@@ -163,13 +169,14 @@ MOU_Open(MOUSEDEVICE *pmd)
 		right = PC_RIGHT_BUTTON;
 		parse = ParsePC;
 		max_bytes = PC_MAX_BYTES;
-	} else if (strcmp(type, "ms") == 0) {
+	} else if (wheel_mode || strcmp(type, "ms") == 0) {
 		/* microsoft mouse*/
 		left = MS_LEFT_BUTTON;
 		right = MS_RIGHT_BUTTON;
-		middle = 0;
+		middle = wheel_mode ? MS_MIDDLE_BUTTON : 0;
 		parse = ParseMS;
-		max_bytes = MS_MAX_BYTES;
+		/* Avoid buffering another event after the three-byte prefix. */
+		max_bytes = wheel_mode ? 1 : MS_MAX_BYTES;
 	} else if (strcmp(type, "ps2") == 0) {
 		/* PS/2 mouse*/
 		left = PS2_LEFT_BUTTON;
@@ -241,6 +248,8 @@ MOU_Open(MOUSEDEVICE *pmd)
 	termios.c_lflag &= ~(ECHO | ECHONL | ICANON | IEXTEN | ISIG);
 	termios.c_iflag &= ~(ICRNL | INPCK | ISTRIP | IXON | BRKINT | IGNBRK);
 	termios.c_cflag &= ~(CSIZE | PARENB);
+	if (wheel_mode)
+		termios.c_cflag &= ~CSTOPB;
 	termios.c_cflag |= CREAD;
 	/* MS and logi mice use 7 bits*/
 	if (!strcmp(type, "ps2") || !strcmp(type, "pc"))
@@ -254,7 +263,9 @@ MOU_Open(MOUSEDEVICE *pmd)
 #endif /* TERMIOS*/
 
 	/* initialize data*/
-	availbuttons = left | middle | right;
+	availbuttons = wheel_mode ? (MWBUTTON_L | MWBUTTON_R | MWBUTTON_M |
+		MWBUTTON_SCROLLUP | MWBUTTON_SCROLLDN) : left | middle | right;
+	wheel_ticks = wheel_release = 0;
 	state = IDLE;
 	nbytes = 0;
 	buttons = 0;
@@ -306,6 +317,13 @@ MOU_Read(MWCOORD *dx, MWCOORD *dy, MWCOORD *dz, int *bptr)
 	int	b;
 	static unsigned char buffer[6];
 
+	if (wheel_ticks || wheel_release) {
+		wheel_release = 0;
+		*dx = *dy = *dz = 0;
+		goto report;
+	}
+read_more:
+
 	/*
 	 * If there are no more bytes left, then read some more,
 	 * waiting for them to arrive.  On a signal or a non-blocking
@@ -314,6 +332,8 @@ MOU_Read(MWCOORD *dx, MWCOORD *dy, MWCOORD *dz, int *bptr)
 	if (nbytes <= 0) {
 		bp = buffer;
 		nbytes = read(mouse_fd, bp, max_bytes);
+		if (!nbytes)
+			return MOUSE_NODATA;
 		if (nbytes < 0) {
 			if (errno == EINTR || errno == EAGAIN)
 				return MOUSE_NODATA;
@@ -335,6 +355,7 @@ MOU_Read(MWCOORD *dx, MWCOORD *dy, MWCOORD *dz, int *bptr)
 			*dx = xd;
 			*dy = yd;
 			*dz = 0;
+report:
 			b = 0;
 			if(buttons & left)
 				b |= MWBUTTON_L;
@@ -342,6 +363,13 @@ MOU_Read(MWCOORD *dx, MWCOORD *dy, MWCOORD *dz, int *bptr)
 				b |= MWBUTTON_R;
 			if(buttons & middle)
 				b |= MWBUTTON_M;
+			if (wheel_ticks > 0) {
+				b |= MWBUTTON_SCROLLDN;
+				wheel_release = !--wheel_ticks;
+			} else if (wheel_ticks < 0) {
+				b |= MWBUTTON_SCROLLUP;
+				wheel_release = !++wheel_ticks;
+			}
 			*bptr = b;
 #if SLOW_CPU
 {
@@ -356,6 +384,8 @@ MOU_Read(MWCOORD *dx, MWCOORD *dy, MWCOORD *dz, int *bptr)
 			return MOUSE_RELPOS;
 		}
 	}
+	if (wheel_mode)
+		goto read_more;
 	return MOUSE_NODATA;
 }
 
@@ -427,10 +457,13 @@ ParsePC(int byte)
 static int
 ParseMS(int byte)
 {
+	/* Bit 6 always starts a packet, including after a lost extension. */
+	if (wheel_mode && (byte & SIXTH_BIT))
+		state = IDLE;
 	switch (state) {
 		case IDLE:
 			if (byte & SIXTH_BIT) {
-				buttons = (byte >> 4) & BOTTOM_TWO_BITS;
+				buttons = (buttons & middle) | ((byte >> 4) & BOTTOM_TWO_BITS);
 				yd = ((byte & THIRD_FOURTH_BITS) << 4);
 				xd = ((byte & BOTTOM_TWO_BITS) << 6);
 				state = XADD;
@@ -444,11 +477,20 @@ ParseMS(int byte)
 
 		case YADD:
 			yd |= (byte & BOTTOM_SIX_BITS);
-			state = IDLE;
+			state = wheel_mode ? WHEEL : IDLE;
 			if (xd > 127)
 				xd -= 256;
 			if (yd > 127)
 				yd -= 256;
+			return 1;
+
+		case WHEEL:
+			state = IDLE;
+			xd = yd = 0;
+			buttons = (buttons & ~middle) | ((byte & 0x10) ? middle : 0);
+			wheel_ticks = byte & 0x0f;
+			if (wheel_ticks & 8)
+				wheel_ticks -= 16;
 			return 1;
 	}
 	return 0;

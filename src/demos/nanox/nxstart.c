@@ -112,7 +112,12 @@ GR_COORD	move_yoff;
 static void reapchild(int sig)
 {
 	signal(SIGCHLD, reapchild);
+#if ELKS
+	/* pid_t is unsigned on ELKS: -1 from waitpid is not a child. */
+	while((int)waitpid(-1, NULL, WNOHANG) > 0)
+#else
 	while(waitpid(-1, NULL, WNOHANG) > 0)
+#endif
 		continue;
 }
 

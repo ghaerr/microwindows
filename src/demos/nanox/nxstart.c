@@ -112,7 +112,7 @@ GR_COORD	move_yoff;
 static void reapchild(int sig)
 {
 	signal(SIGCHLD, reapchild);
-	while(waitpid(-1, NULL, WNOHANG) > 0)
+	while((int)waitpid(-1, NULL, WNOHANG) > 0)
 		continue;
 }
 

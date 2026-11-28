@@ -123,7 +123,7 @@ static void sigterm(int sig)
 static void reaper(int s) 
 {
     signal(SIGCHLD, reaper);
-    while(waitpid(-1, NULL, WNOHANG) > 0)
+    while((int)waitpid(-1, NULL, WNOHANG) > 0)
         continue;
 }
 

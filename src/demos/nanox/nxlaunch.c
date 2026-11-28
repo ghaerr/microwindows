@@ -77,7 +77,7 @@ void reaper(int signum) {
 	pid_t pid;
 
 	signal(SIGCHLD, &reaper);
-	while((pid = waitpid(-1, NULL, WNOHANG) > 0))
+	while((int)(pid = waitpid(-1, NULL, WNOHANG)) > 0)
 		if(pid == sspid) sspid = -1;
 }
 

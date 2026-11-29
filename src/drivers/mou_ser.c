@@ -93,7 +93,8 @@
 /* local data*/
 static int		mouse_fd;	/* file descriptor for mouse */
 static int		state;		/* IDLE, XSET, ... */
-static int		wheel_mode;	/* explicitly enabled serial IntelliMouse */
+static int		wheel_mode;	/* serial IntelliMouse extension accepted */
+static int		passive_wheel;	/* probe after each MS prefix, no writes */
 static int		wheel_release;	/* clear synthetic buttons after a burst */
 static int		wheel_ticks;	/* bounded extra detents from a single report */
 static int		buttons;	/* current mouse buttons pressed*/
@@ -160,7 +161,8 @@ MOU_Open(MOUSEDEVICE *pmd)
 	if( !(type = getenv("MOUSE_TYPE")))
 		type = MOUSE_TYPE;
 
-	wheel_mode = !strcmp(type, "mswheel");
+	passive_wheel = !strcmp(type, "ms");
+	wheel_mode = passive_wheel || !strcmp(type, "mswheel");
 	/* set button bits and parse procedure*/
 	if(!strcmp(type, "pc") || !strcmp(type, "logi")) {
 		/* pc or logitech mouse*/
@@ -248,7 +250,7 @@ MOU_Open(MOUSEDEVICE *pmd)
 	termios.c_lflag &= ~(ECHO | ECHONL | ICANON | IEXTEN | ISIG);
 	termios.c_iflag &= ~(ICRNL | INPCK | ISTRIP | IXON | BRKINT | IGNBRK);
 	termios.c_cflag &= ~(CSIZE | PARENB);
-	if (wheel_mode)
+	if (wheel_mode && !passive_wheel)
 		termios.c_cflag &= ~CSTOPB;
 	termios.c_cflag |= CREAD;
 	/* MS and logi mice use 7 bits*/
@@ -486,6 +488,10 @@ ParseMS(int byte)
 
 		case WHEEL:
 			state = IDLE;
+			/* Bit 5 is not part of the IntelliMouse wheel byte.
+			 * Ignore e.g. a MouseMan middle-button extension. */
+			if (passive_wheel && (byte & 0xa0))
+				return 0;
 			xd = yd = 0;
 			buttons = (buttons & ~middle) | ((byte & 0x10) ? middle : 0);
 			wheel_ticks = byte & 0x0f;

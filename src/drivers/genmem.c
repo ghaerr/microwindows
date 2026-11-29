@@ -13,6 +13,10 @@
 #include "fb.h"
 #include "genmem.h"
 
+#ifndef SCREEN_TANDY
+#define SCREEN_TANDY 0
+#endif
+
 /* alloc and initialize a new memory drawing surface (memgc)*/
 PSD
 GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, void *pixels, int palsize)
@@ -96,11 +100,6 @@ GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, v
 		return NULL;	/* fail*/
 	}
 
-#if SCREEN_TANDY
-	if (planes != 1 || bpp != 4 || data_format != MWIF_PAL4 || palsize < 0 || palsize > 16)
-		return NULL;
-#endif
-
 	/*
 	 * Allocate offscreen drawing surface.  If screen driver doesn't
 	 * support blitting, this will fail.  Use root window screen
@@ -110,42 +109,32 @@ GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, v
 	if (!pmd)
 		return NULL;
 
-#if SCREEN_TANDY
-	if (!GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch))
+	/* Preserve the historical return handling on non-Tandy builds. */
+	if (!GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch) && SCREEN_TANDY)
 		goto err;
-#else
-	GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch);
-#endif
 
-	/* Allocate space for pixel values */
 	if (!pixels) {
 		pixels = calloc(size, 1);
+		if (!pixels)
+			goto err;
+		pmd->addr = pixels;
 		pmd->flags |= PSF_ADDRMALLOC;
 	}
-	if (!pixels) {
-err:
-		pmd->FreeMemGC(pmd);
-		return NULL;
-	}
- 
-#if SCREEN_TANDY
-	pmd->addr = pixels; /* cleanup owns allocation even if mapping fails */
-#endif
-	/* allocate palette*/
-	if (palsize && (pmd->palette = calloc(palsize*sizeof(MWPALENTRY), 1)) == NULL)
+
+	if (palsize && (pmd->palette = calloc(palsize, sizeof(MWPALENTRY))) == NULL)
 		goto err;
 	pmd->palsize = palsize;
- 
-#if SCREEN_TANDY
-	if (!pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels))
+
+	if (!pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels) && SCREEN_TANDY)
 		goto err;
-#else
-	pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels);
-#endif
 	pmd->pixtype = pixtype;		/* save pixtype for proper colorval creation*/
 	pmd->ncolors = (pmd->bpp >= 24)? (1L << 24): (1 << pmd->bpp);
 
 	return pmd;
+
+err:
+	pmd->FreeMemGC(pmd);
+	return NULL;
 }
 
 void
@@ -237,6 +226,7 @@ gen_freememgc(PSD mempsd)
 	free(mempsd);
 }
 
+#if !SCREEN_TANDY
 /*
  * Calculate size and pitch of memory gc.
  * If bpp or planes is 0, use passed psd's bpp/planes.
@@ -267,23 +257,6 @@ GdCalcMemGCAlloc(PSD psd, int width, int height, int planes, int bpp,
 	/* use 4bpp linear for VGA 4 planes memdc format*/
 	if(planes == 4)
 		bpp = 4;
-
-#if SCREEN_TANDY
-	/* The Tandy backend uses one packed 4bpp plane. Guard the
-	 * 16-bit size and pitch before handing either to the allocator. */
-	if (planes == 1 && bpp == 4) {
-		unsigned long packed_pitch;
-		*ppitch = *psize = 0;
-		if (width <= 0 || height <= 0)
-			return 0;
-		packed_pitch = (((unsigned long)width + 1) / 2 + 3) & ~3UL;
-		if (packed_pitch > 32767UL || (unsigned long)height > 32767UL / packed_pitch)
-			return 0;
-		*ppitch = packed_pitch;
-		*psize = packed_pitch * height;
-		return 1;
-	}
-#endif
 
 	/* compute pitch: bytes per line*/
 	switch(bpp) {
@@ -321,6 +294,7 @@ GdCalcMemGCAlloc(PSD psd, int width, int height, int planes, int bpp,
 	*ppitch = pitch;
 	return 1;
 }
+#endif
 
 void
 gen_setportrait(PSD psd, int portraitmode)

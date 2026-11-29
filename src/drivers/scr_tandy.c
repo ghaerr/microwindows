@@ -44,6 +44,37 @@ static void TANDY_close(PSD psd);
 static void TANDY_getscreeninfo(PSD psd, PMWSCREENINFO psi);
 static void TANDY_setpalette(PSD psd,int first,int count, MWPALENTRY *pal);
 
+/* Packed memory surfaces use DWORD-aligned rows. The MapMemGC size
+ * parameter is a signed 16-bit int on ELKS; check before allocating. */
+int
+GdCalcMemGCAlloc(PSD psd, int width, int height, int planes, int bpp,
+	unsigned int *size, unsigned int *pitch)
+{
+	unsigned int row;
+
+	*size = *pitch = 0;
+	if (!planes) planes = psd->planes;
+	if (!bpp) bpp = psd->bpp;
+	if (planes != 1 || bpp != 4 || width <= 0 || height <= 0)
+		return 0;
+	row = (((unsigned int)width + 7) / 8) * 4;
+	if ((unsigned int)height > 32767U / row)
+		return 0;
+	*pitch = row;
+	*size = row * height;
+	return 1;
+}
+
+/* The Tandy memory blitter reads packed, high-nibble-first 4bpp rows. */
+static MWBOOL
+TANDY_mapmemgc(PSD psd, MWCOORD w, MWCOORD h, int planes, int bpp,
+	MWIMGDATFMT format, unsigned int pitch, int size, void *pixels)
+{
+	if (planes != 1 || bpp != 4 || format != MWIF_PAL4 || psd->palsize > 16)
+		return 0;
+	return gen_mapmemgc(psd, w, h, planes, bpp, format, pitch, size, pixels);
+}
+
 SCREENDEVICE	scrdev = {
     0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, 0, 0, 0, 0, 0, 0,
 #if ROMFONT
@@ -56,7 +87,7 @@ SCREENDEVICE	scrdev = {
         TANDY_setpalette,
         TANDY_getscreeninfo,
         gen_allocatememgc,
-        gen_mapmemgc,
+        TANDY_mapmemgc,
         gen_freememgc,
         0,                      /* gen_setportrait*/
         NULL,                   /* PreSelect*/

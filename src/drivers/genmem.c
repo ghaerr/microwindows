@@ -13,10 +13,6 @@
 #include "fb.h"
 #include "genmem.h"
 
-#ifndef SCREEN_TANDY
-#define SCREEN_TANDY 0
-#endif
-
 /* alloc and initialize a new memory drawing surface (memgc)*/
 PSD
 GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, void *pixels, int palsize)
@@ -109,8 +105,7 @@ GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, v
 	if (!pmd)
 		return NULL;
 
-	/* Preserve the historical return handling on non-Tandy builds. */
-	if (!GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch) && SCREEN_TANDY)
+	if (!GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch))
 		goto err;
 
 	if (!pixels) {
@@ -125,7 +120,7 @@ GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, v
 		goto err;
 	pmd->palsize = palsize;
 
-	if (!pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels) && SCREEN_TANDY)
+	if (!pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels))
 		goto err;
 	pmd->pixtype = pixtype;		/* save pixtype for proper colorval creation*/
 	pmd->ncolors = (pmd->bpp >= 24)? (1L << 24): (1 << pmd->bpp);

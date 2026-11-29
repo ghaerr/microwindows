@@ -131,6 +131,47 @@ mempl4_drawvertline(PSD psd, MWCOORD x, MWCOORD y1, MWCOORD y2, MWPIXELVAL c)
 		}
 }
 
+#if NANOX_VGA_SCROLL
+/* Copy aligned columns in VGA write mode 1. Each source read loads all four
+ * latches. The following video write stores those latches without conversion. */
+void
+vga_scroll_rows(MWCOORD x, MWCOORD dsty, MWCOORD srcy, MWCOORD w, MWCOORD h)
+{
+	FARADDR src, dst, from, to;
+	int stride = 80, n;
+
+	if (dsty > srcy) {
+		dsty += h - 1;
+		srcy += h - 1;
+		stride = -80;
+	}
+	dst = EGA_BASE + ((unsigned)dsty * 80U + ((unsigned)x >> 3));
+	src = EGA_BASE + ((unsigned)srcy * 80U + ((unsigned)x >> 3));
+	DRAWON;
+	set_write_planes(15);
+	set_mode(1);
+	while (h--) {
+		from = src;
+		to = dst;
+		n = w >> 3;
+		while (n--) {
+			unsigned char latch = GETBYTE_FP(from++);
+			PUTBYTE_FP(to++, latch);
+		}
+		if (h) {
+			src += stride;
+			dst += stride;
+		}
+	}
+	set_mode(0);
+	set_enable_sr(15);
+	set_read_plane(0);
+	set_op(0);
+	select_and_set_mask(255);
+	DRAWOFF;
+}
+#endif
+
 /* srccopy bitblt, opcode is currently ignored*/
 /* copy from memdc to memdc*/
 static void

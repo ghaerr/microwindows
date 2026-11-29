@@ -214,6 +214,7 @@ typedef struct {
 #define GR_WM_FLAGS_BACKGROUND	0x0004	/* Background color*/
 #define GR_WM_FLAGS_BORDERSIZE	0x0008	/* Border size*/
 #define GR_WM_FLAGS_BORDERCOLOR	0x0010	/* Border color*/
+#define GR_WM_FLAGS_SCREEN_SCROLL 0x0020 /* Read-only root flag: supports GrScrollArea */
 
 /* NOTE: this struct must be hand-packed to a DWORD boundary for nxproto.h*/
 /**
@@ -758,6 +759,9 @@ void		GrFlush(void);
 int		GrOpen(void);
 void		GrClose(void);
 void		GrDelay(GR_TIMEOUT msecs);
+/* Synchronous scroll: check SCREEN_SCROLL on the root window first. */
+GR_BOOL GrScrollArea(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD x, GR_COORD y,
+                     GR_SIZE width, GR_SIZE height, GR_COORD sy);
 void		GrGetScreenInfo(GR_SCREEN_INFO *sip);
 GR_COLOR	GrGetSysColor(int index);
 GR_WINDOW_ID	GrNewWindow(GR_WINDOW_ID parent, GR_COORD x, GR_COORD y,

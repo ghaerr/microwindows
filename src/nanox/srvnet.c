@@ -962,6 +962,18 @@ GrDrawImageBitsWrapper(void *r)
 }
 
 static void
+GrScrollAreaWrapper(void *r)
+{
+	nxScrollAreaReq *req = r;
+	GR_BOOL ok = GR_FALSE;
+	if (!req->hilength && GetReqLen(req) == sizeof(*req))
+		ok = GrScrollArea(req->drawid, req->gcid, req->x, req->y,
+			req->width, req->height, req->srcy);
+	GsWriteType(current_fd, GrNumScrollArea);
+	GsWrite(current_fd, &ok, sizeof(ok));
+}
+
+static void
 GrCopyAreaWrapper(void *r)
 {
 	nxCopyAreaReq *req = r;
@@ -1800,6 +1812,7 @@ static const struct GrFunction GrFunctions[] = {
 	/* 123 */ {GrCreateFontFromBufferWrapper, "GrCreateFontFromBuffer"},
 	/* 124 */ {GrCopyFontWrapper, "GrCopyFont"},
 	/* 125 */ {GrDrawImagePartToFitWrapper, "GrDrawImagePartToFit"},
+	/* 126 */ {GrScrollAreaWrapper, "GrScrollArea"},
 };
 
 void

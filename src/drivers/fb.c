@@ -110,6 +110,10 @@ select_fb_subdriver(PSD psd)
 #endif
 
 #if ELKS
+#if SCREEN_TANDY
+	if (psd->planes != 1 || psd->bpp != 4 || psd->data_format != MWIF_PAL4)
+		return NULL;
+#endif
 	pdriver = memplan4;
 #elif SWIEROS
 	pdriver = fblinear32rgba;

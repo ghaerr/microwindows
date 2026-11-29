@@ -96,6 +96,11 @@ GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, v
 		return NULL;	/* fail*/
 	}
 
+#if SCREEN_TANDY
+	if (planes != 1 || bpp != 4 || data_format != MWIF_PAL4 || palsize < 0 || palsize > 16)
+		return NULL;
+#endif
+
 	/*
 	 * Allocate offscreen drawing surface.  If screen driver doesn't
 	 * support blitting, this will fail.  Use root window screen
@@ -105,7 +110,12 @@ GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, v
 	if (!pmd)
 		return NULL;
 
+#if SCREEN_TANDY
+	if (!GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch))
+		goto err;
+#else
 	GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch);
+#endif
 
 	/* Allocate space for pixel values */
 	if (!pixels) {
@@ -118,12 +128,20 @@ err:
 		return NULL;
 	}
  
+#if SCREEN_TANDY
+	pmd->addr = pixels; /* cleanup owns allocation even if mapping fails */
+#endif
 	/* allocate palette*/
 	if (palsize && (pmd->palette = calloc(palsize*sizeof(MWPALENTRY), 1)) == NULL)
 		goto err;
 	pmd->palsize = palsize;
  
+#if SCREEN_TANDY
+	if (!pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels))
+		goto err;
+#else
 	pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels);
+#endif
 	pmd->pixtype = pixtype;		/* save pixtype for proper colorval creation*/
 	pmd->ncolors = (pmd->bpp >= 24)? (1L << 24): (1 << pmd->bpp);
 
@@ -249,6 +267,23 @@ GdCalcMemGCAlloc(PSD psd, int width, int height, int planes, int bpp,
 	/* use 4bpp linear for VGA 4 planes memdc format*/
 	if(planes == 4)
 		bpp = 4;
+
+#if SCREEN_TANDY
+	/* The Tandy backend uses one packed 4bpp plane. Guard the
+	 * 16-bit size and pitch before handing either to the allocator. */
+	if (planes == 1 && bpp == 4) {
+		unsigned long packed_pitch;
+		*ppitch = *psize = 0;
+		if (width <= 0 || height <= 0)
+			return 0;
+		packed_pitch = (((unsigned long)width + 1) / 2 + 3) & ~3UL;
+		if (packed_pitch > 32767UL || (unsigned long)height > 32767UL / packed_pitch)
+			return 0;
+		*ppitch = packed_pitch;
+		*psize = packed_pitch * height;
+		return 1;
+	}
+#endif
 
 	/* compute pitch: bytes per line*/
 	switch(bpp) {

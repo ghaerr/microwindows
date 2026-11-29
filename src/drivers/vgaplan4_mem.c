@@ -178,7 +178,6 @@ mempl4_to_mempl4_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD
 
 /* srccopy bitblt, opcode is currently ignored*/
 /* copy from vga memory to vga memory, psd's ignored for speed*/
-#if ELKS
 /* In VGA write mode 1, each read and following write move all four planes.
  * The source and destination are the same framebuffer; copy like memmove. */
 static void
@@ -230,7 +229,6 @@ vga_blit_aligned(PSD psd, MWCOORD dx, MWCOORD dy, MWCOORD sx, MWCOORD sy,
 	select_and_set_mask(255);
 	DRAWOFF;
 }
-#endif
 
 static void
 vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
@@ -251,15 +249,11 @@ vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 	assert (dsty+h <= dstpsd->yres);
 	assert (srcx+w <= srcpsd->xres);
 	assert (srcy+h <= srcpsd->yres);
-#if ELKS
-	if (dstpsd == srcpsd && !dstpsd->portrait && dstpsd->planes == 4 &&
-	    dstpsd->xres == 640 && dstpsd->yres == 480 && op == MWROP_COPY &&
-	    !((dstx | srcx | w) & 7)) {
+	// assert (srcx != dstx);		/* FIXME use EPRINTF */
+	if (!((dstx | srcx | w) & 7)) {
 		vga_blit_aligned(dstpsd, dstx, dsty, srcx, srcy, w, h);
 		return;
 	}
-#endif
-	assert (srcx != dstx);			/* FIXME use EPRINTF */
 
 	DRAWON;
 	set_enable_sr(0);

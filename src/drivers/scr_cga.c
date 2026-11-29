@@ -105,7 +105,10 @@ CGA_getscreeninfo(PSD psd, PMWSCREENINFO psi)
 	psi->cols = psd->xvirtres;
 	psi->planes = psd->planes;
 	psi->bpp = psd->bpp;
-    psd->data_format = psd->data_format;
+	/* Physical memory is always two 8 KiB banks; only MONOMODE
+	 * exports physical pixel values rather than synthetic colors. */
+	psi->data_format = MONOMODE ? MWIF_PAL1 : 0;
+	psi->size = 0x4000;
 	psi->ncolors = psd->ncolors;
 	psi->pixtype = psd->pixtype;
 	psi->fonts = NUMBER_FONTS;

@@ -15,6 +15,7 @@
 
 /*#define NDEBUG*/
 #include <assert.h>
+#include <stddef.h>
 #include "device.h"
 #include "vgaplan4.h"
 #include "fb.h"
@@ -204,13 +205,74 @@ cga_drawvertline(PSD psd, MWCOORD x,  MWCOORD y1,  MWCOORD y2, MWPIXELVAL c)
 	DRAWOFF;
 }
 
+/* BIOS mode 6: even and odd scanlines occupy separate 8 KiB banks.
+ * A whole-byte vertical copy never overlaps within a scanline. */
+static unsigned cga_offset(int x, int y)
+{
+    return (y & 1 ? 0x2000 : 0) + (y >> 1) * BYTESPERLINE + (x >> 3);
+}
+
+static void cga_copyrow(unsigned dst, unsigned src, unsigned bytes)
+{
+#ifdef __ia16__
+    __asm__ volatile (
+        "push %%ds\n\tpush %%es\n\tmov %%ax, %%ds\n\tmov %%ax, %%es\n\tcld\n\t"
+        "shr $1, %%cx\n\trep movsw\n\tjnc 1f\n\tmovsb\n1:\t"
+        "pop %%es\n\tpop %%ds"
+        : "+S"(src), "+D"(dst), "+c"(bytes)
+        : "a"(0xb800) : "cc", "memory");
+#else
+    FARADDR d = SCREENBASE0 + dst, s = SCREENBASE0 + src;
+    while (bytes--) *d++ = *s++;
+#endif
+}
+
+DEFINE_applyOpR
+
+/* Never use the planar VGA blitter on a mode-6 destination. The engine
+ * has already clipped both rectangles and hidden any intersecting cursor. */
+static void cga_blit(PSD dst, MWCOORD dx, MWCOORD dy, MWCOORD w, MWCOORD h,
+                     PSD src, MWCOORD sx, MWCOORD sy, int op)
+{
+    int y, x, ystep, xstep, j, i, oldmode;
+    if (w <= 0 || h <= 0 || op == MWROP_NOOP)
+        return;
+    ystep = (dst == src && dy > sy) ? -1 : 1;
+    y = ystep < 0 ? h - 1 : 0;
+    if (op == MWROP_COPY && dst == src && dx == sx && !((dx | w) & 7)) {
+        if (dy == sy) return;
+        DRAWON;
+        for (j = 0; j < h; ++j, y += ystep)
+            cga_copyrow(cga_offset(dx, dy+y), cga_offset(sx, sy+y), w >> 3);
+        DRAWOFF;
+        return;
+    }
+    /* Unaligned copies, horizontal overlap and non-COPY raster ops.
+     * Read the source through its own device (including pixmaps). */
+    xstep = (dst == src && dy == sy && dx > sx) ? -1 : 1;
+    oldmode = gr_mode;
+    gr_mode = MWROP_COPY;
+    for (j = 0; j < h; ++j, y += ystep) {
+        x = xstep < 0 ? w - 1 : 0;
+        for (i = 0; i < w; ++i, x += xstep) {
+            MWPIXELVAL c = src->ReadPixel(src, sx+x, sy+y);
+            if (op == MWROP_SRCTRANSCOPY && (int32_t)c == src->transcolor) continue;
+            c = !!c;  /* emulated color indices map to black/nonblack */
+            if (op != MWROP_COPY && op != MWROP_SRCTRANSCOPY)
+                c = applyOpR(op, c, cga_readpixel(dst, dx+x, dy+y)) & 1;
+            cga_drawpixel(dst, dx+x, dy+y, c);
+        }
+    }
+    gr_mode = oldmode;
+}
+
 static SUBDRIVER cgaplan4_none = {
     cga_drawpixel,
     cga_readpixel,
     cga_drawhorzline,
     cga_drawvertline,
     gen_fillrect,
-    vga_blit,
+    cga_blit,
     NULL,       /* FrameBlit*/
     NULL,       /* FrameStretchBlit*/
     0, //linear4_convblit_copy_mask_mono_byte_msb,

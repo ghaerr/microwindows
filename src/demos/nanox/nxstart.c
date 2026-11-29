@@ -73,6 +73,7 @@ struct app_info {
 	{"landmine",PATH "nxmine"},
 #if ELKS
 	{"calculator",PATH "nxcalc"},
+	{"browser",   PATH "webnx"},
 #else
 	{"aafont",    PATH "demo-aafont"},
 	{"agg",       PATH "demo-agg"},
@@ -111,7 +112,7 @@ GR_COORD	move_yoff;
 static void reapchild(int sig)
 {
 	signal(SIGCHLD, reapchild);
-	while(waitpid(-1, NULL, WNOHANG) > 0)
+	while((int)waitpid(-1, NULL, WNOHANG) > 0)
 		continue;
 }
 

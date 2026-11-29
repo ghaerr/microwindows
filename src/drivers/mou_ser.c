@@ -12,7 +12,7 @@
  * and the serial port to open.
  *
  * Environment Var      Default	        Allowed
- * MOUSE_TYPE           see below       ms, mswheel, pc, logi, ps2
+ * MOUSE_TYPE           see below       ms, pc, logi, ps2
  * MOUSE_PORT           see below       'none', any serial port or /dev/psaux, /dev/mouse
  */
 #include <stdio.h>
@@ -93,8 +93,6 @@
 /* local data*/
 static int		mouse_fd;	/* file descriptor for mouse */
 static int		state;		/* IDLE, XSET, ... */
-static int		wheel_mode;	/* serial IntelliMouse extension accepted */
-static int		passive_wheel;	/* probe after each MS prefix, no writes */
 static int		wheel_release;	/* clear synthetic buttons after a burst */
 static int		wheel_ticks;	/* bounded extra detents from a single report */
 static int		buttons;	/* current mouse buttons pressed*/
@@ -161,8 +159,6 @@ MOU_Open(MOUSEDEVICE *pmd)
 	if( !(type = getenv("MOUSE_TYPE")))
 		type = MOUSE_TYPE;
 
-	passive_wheel = !strcmp(type, "ms");
-	wheel_mode = passive_wheel || !strcmp(type, "mswheel");
 	/* set button bits and parse procedure*/
 	if(!strcmp(type, "pc") || !strcmp(type, "logi")) {
 		/* pc or logitech mouse*/
@@ -171,14 +167,13 @@ MOU_Open(MOUSEDEVICE *pmd)
 		right = PC_RIGHT_BUTTON;
 		parse = ParsePC;
 		max_bytes = PC_MAX_BYTES;
-	} else if (wheel_mode || strcmp(type, "ms") == 0) {
+	} else if (strcmp(type, "ms") == 0) {
 		/* microsoft mouse*/
 		left = MS_LEFT_BUTTON;
 		right = MS_RIGHT_BUTTON;
-		middle = wheel_mode ? MS_MIDDLE_BUTTON : 0;
+		middle = MS_MIDDLE_BUTTON;
 		parse = ParseMS;
-		/* Avoid buffering another event after the three-byte prefix. */
-		max_bytes = wheel_mode ? 1 : MS_MAX_BYTES;
+		max_bytes = MS_MAX_BYTES;
 	} else if (strcmp(type, "ps2") == 0) {
 		/* PS/2 mouse*/
 		left = PS2_LEFT_BUTTON;
@@ -250,9 +245,9 @@ MOU_Open(MOUSEDEVICE *pmd)
 	termios.c_lflag &= ~(ECHO | ECHONL | ICANON | IEXTEN | ISIG);
 	termios.c_iflag &= ~(ICRNL | INPCK | ISTRIP | IXON | BRKINT | IGNBRK);
 	termios.c_cflag &= ~(CSIZE | PARENB);
-	if (wheel_mode && !passive_wheel)
-		termios.c_cflag &= ~CSTOPB;
 	termios.c_cflag |= CREAD;
+	if (parse == ParseMS)
+		termios.c_cflag &= ~CSTOPB;
 	/* MS and logi mice use 7 bits*/
 	if (!strcmp(type, "ps2") || !strcmp(type, "pc"))
 		termios.c_cflag |= CS8;
@@ -265,7 +260,7 @@ MOU_Open(MOUSEDEVICE *pmd)
 #endif /* TERMIOS*/
 
 	/* initialize data*/
-	availbuttons = wheel_mode ? (MWBUTTON_L | MWBUTTON_R | MWBUTTON_M |
+	availbuttons = parse == ParseMS ? (MWBUTTON_L | MWBUTTON_R | MWBUTTON_M |
 		MWBUTTON_SCROLLUP | MWBUTTON_SCROLLDN) : left | middle | right;
 	wheel_ticks = wheel_release = 0;
 	state = IDLE;
@@ -316,7 +311,7 @@ MOU_GetDefaultAccel(int *pscale,int *pthresh)
 static int
 MOU_Read(MWCOORD *dx, MWCOORD *dy, MWCOORD *dz, int *bptr)
 {
-	int	b;
+	int	b, limit;
 	static unsigned char buffer[6];
 
 	if (wheel_ticks || wheel_release) {
@@ -333,7 +328,16 @@ read_more:
 	 */
 	if (nbytes <= 0) {
 		bp = buffer;
-		nbytes = read(mouse_fd, bp, max_bytes);
+		limit = max_bytes;
+		if (parse == ParseMS && limit > 1) {
+			/* Never leave a complete event in our buffer when
+			 * select() can see only the fd. */
+			if (state == WHEEL || state == YADD)
+				limit = 1;
+			else if (state == XADD)
+				limit = 2;
+		}
+		nbytes = read(mouse_fd, bp, limit);
 		if (!nbytes)
 			return MOUSE_NODATA;
 		if (nbytes < 0) {
@@ -386,7 +390,7 @@ report:
 			return MOUSE_RELPOS;
 		}
 	}
-	if (wheel_mode)
+	if (parse == ParseMS)
 		goto read_more;
 	return MOUSE_NODATA;
 }
@@ -460,7 +464,7 @@ static int
 ParseMS(int byte)
 {
 	/* Bit 6 always starts a packet, including after a lost extension. */
-	if (wheel_mode && (byte & SIXTH_BIT))
+	if (byte & SIXTH_BIT)
 		state = IDLE;
 	switch (state) {
 		case IDLE:
@@ -479,7 +483,7 @@ ParseMS(int byte)
 
 		case YADD:
 			yd |= (byte & BOTTOM_SIX_BITS);
-			state = wheel_mode ? WHEEL : IDLE;
+			state = WHEEL;
 			if (xd > 127)
 				xd -= 256;
 			if (yd > 127)
@@ -490,8 +494,9 @@ ParseMS(int byte)
 			state = IDLE;
 			/* Bit 5 is not part of the IntelliMouse wheel byte.
 			 * Ignore e.g. a MouseMan middle-button extension. */
-			if (passive_wheel && (byte & 0xa0))
+			if (byte & 0xa0)
 				return 0;
+			max_bytes = 1;
 			xd = yd = 0;
 			buttons = (buttons & ~middle) | ((byte & 0x10) ? middle : 0);
 			wheel_ticks = byte & 0x0f;

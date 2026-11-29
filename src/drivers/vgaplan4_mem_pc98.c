@@ -186,6 +186,27 @@ mempl4_to_mempl4_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD
 	}
 }
 
+/* The four PC-98 video planes occupy separate segments. Copy complete
+ * bytes within one plane only; unlike VGA there are no latch registers. */
+static void
+pc98_copy_row(FARADDR dst, FARADDR src, unsigned bytes)
+{
+#ifdef __ia16__
+	unsigned to = (unsigned long) dst;
+	unsigned from = (unsigned long) src;
+	unsigned seg = (unsigned long) dst >> 16;
+	__asm__ volatile (
+		"push %%ds\n\tpush %%es\n\tmov %%ax, %%ds\n\tmov %%ax, %%es\n\tcld\n\t"
+		"shr $1, %%cx\n\trep movsw\n\tjnc 1f\n\tmovsb\n1:\t"
+		"pop %%es\n\tpop %%ds"
+		: "+S"(from), "+D"(to), "+c"(bytes)
+		: "a"(seg) : "cc", "memory");
+#else
+	while (bytes--)
+		PUTBYTE_FP(dst++, GETBYTE_FP(src++));
+#endif
+}
+
 /* srccopy bitblt, opcode is currently ignored*/
 /* copy from vga memory to vga memory, psd's ignored for speed*/
 static void
@@ -194,6 +215,8 @@ vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 {
 	MWCOORD	i, x1, x2;
 	int	plane;
+	int	stride = BYTESPERLINE(dstpsd);
+	int	vertical = op == MWROP_COPY && dstpsd == srcpsd && srcx == dstx;
 	FARADDR	dst[4];
 	FARADDR	src[4];
 
@@ -211,7 +234,14 @@ vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 	assert (dsty+h <= dstpsd->yres);
 	assert (srcx+w <= srcpsd->xres);
 	assert (srcy+h <= srcpsd->yres);
-	assert (srcx != dstx);			/* FIXME use EPRINTF */
+	if (vertical) {
+		if (srcy == dsty) return;
+		if (dsty > srcy) {
+			srcy += h - 1;
+			dsty += h - 1;
+			stride = -stride;
+		}
+	}
 
 	DRAWON;
 	x2 = dstx + w - 1;
@@ -226,7 +256,9 @@ vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 			FARADDR s = src[plane];
 
 			/* FIXME: only works if srcx and dstx are same modulo*/
-			if((x1>>3) == (x2>>3)) {
+			if (vertical && !((x1 | w) & 7)) {
+				pc98_copy_row(d, s, (unsigned)w >> 3);
+			} else if((x1>>3) == (x2>>3)) {
 				mask_b = (0xff >> (x1 & 7)) & (0xff << (7 - (x2 & 7)));
 				src_b = GETBYTE_FP(s) & mask_b;
 				dst_b = GETBYTE_FP(d) & ~mask_b;
@@ -247,8 +279,8 @@ vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 				dst_b = GETBYTE_FP(d) & ~mask_b;
 				PUTBYTE_FP(d, src_b | dst_b);
 			}
-			dst[plane] += BYTESPERLINE(dstpsd);
-			src[plane] += BYTESPERLINE(srcpsd);
+			dst[plane] += stride;
+			src[plane] += stride;
 		}
 	}
 	DRAWOFF;

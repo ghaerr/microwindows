@@ -178,6 +178,58 @@ mempl4_to_mempl4_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD
 
 /* srccopy bitblt, opcode is currently ignored*/
 /* copy from vga memory to vga memory, psd's ignored for speed*/
+/* In VGA write mode 1, each read and following write move all four planes.
+ * The source and destination are the same framebuffer; copy like memmove. */
+static void
+vga_blit_aligned(PSD psd, MWCOORD dx, MWCOORD dy, MWCOORD sx, MWCOORD sy,
+                 MWCOORD w, MWCOORD h)
+{
+	FARADDR src, dst, from, to;
+	int pitch = BYTESPERLINE(psd), stride = pitch, n;
+	int bytes = w >> 3, reverse = dy == sy && dx > sx;
+
+	if (dx == sx && dy == sy)
+		return;
+	if (dy > sy) {
+		dy += h - 1;
+		sy += h - 1;
+		stride = -pitch;
+	}
+	dst = SCREENBASE(psd) + (unsigned)dy * pitch + (dx >> 3);
+	src = SCREENBASE(psd) + (unsigned)sy * pitch + (sx >> 3);
+	DRAWON;
+	set_write_planes(15);
+	set_mode(1);
+	while (h--) {
+		from = src;
+		to = dst;
+		n = bytes;
+		if (reverse) {
+			from += bytes;
+			to += bytes;
+			while (n--) {
+				unsigned char latch = GETBYTE_FP(--from);
+				PUTBYTE_FP(--to, latch);
+			}
+		} else {
+			while (n--) {
+				unsigned char latch = GETBYTE_FP(from++);
+				PUTBYTE_FP(to++, latch);
+			}
+		}
+		if (h) {
+			src += stride;
+			dst += stride;
+		}
+	}
+	set_mode(0);
+	set_enable_sr(15);
+	set_read_plane(0);
+	set_op(0);
+	select_and_set_mask(255);
+	DRAWOFF;
+}
+
 static void
 vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 	PSD srcpsd, MWCOORD srcx, MWCOORD srcy, int op)
@@ -197,7 +249,11 @@ vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 	assert (dsty+h <= dstpsd->yres);
 	assert (srcx+w <= srcpsd->xres);
 	assert (srcy+h <= srcpsd->yres);
-	assert (srcx != dstx);			/* FIXME use EPRINTF */
+	// assert (srcx != dstx);		/* FIXME use EPRINTF */
+	if (!((dstx | srcx | w) & 7)) {
+		vga_blit_aligned(dstpsd, dstx, dsty, srcx, srcy, w, h);
+		return;
+	}
 
 	DRAWON;
 	set_enable_sr(0);

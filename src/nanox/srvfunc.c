@@ -2973,54 +2973,6 @@ GrGetImageInfo(GR_IMAGE_ID id, GR_IMAGE_INFO *iip)
 }
 #endif /* MW_FEATURE_IMAGES */
 
-#if NANOX_VGA_SCROLL
-extern int vga_scroll_supported(PSD);
-extern void vga_scroll_rows(MWCOORD, MWCOORD, MWCOORD, MWCOORD, MWCOORD);
-#endif
-GR_BOOL
-GrScrollArea(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD x, GR_COORD y,
-    GR_SIZE width, GR_SIZE height, GR_COORD sy)
-{
-#if NANOX_VGA_SCROLL
-	GR_DRAWABLE *dp;
-	GR_WINDOW *wp;
-	GR_EVENT_LIST *pending;
-	GR_GC *gcp;
-	long dx, dy, srcy;
-	GR_BOOL result = GR_FALSE;
-
-	SERVER_LOCK();
-	wp = GsFindWindow(id);
-	gcp = GsFindGC(gc);
-	if (!wp || !gcp || gcp->mode != GR_MODE_COPY ||
-	    wp->owner != curclient || !vga_scroll_supported(wp->psd) || wp->buffer ||
-	    x < 0 || y < 0 || sy < 0 || width <= 0 || height <= 0 ||
-	    width > wp->width || height > wp->height ||
-	    x > wp->width-width || y > wp->height-height || sy > wp->height-height ||
-	    GsPrepareDrawing(id, gc, &dp) != GR_DRAW_TYPE_WINDOW)
-		goto out;
-	for (pending=curclient->eventhead; pending; pending=pending->next)
-		if (pending->event.type==GR_EVENT_TYPE_EXPOSURE &&
-		    pending->event.exposure.wid==id) goto out;
-	dx = (long)wp->x + x; dy = (long)wp->y + y; srcy = (long)wp->y + sy;
-	if (dx < 0 || dx >= 640 || dy < 0 || dy >= 480 || srcy < 0 || srcy >= 480 ||
-	    (dx & 7) || (width & 7) || width > 640-dx ||
-	    height > 480-dy || height > 480-srcy)
-		goto out;
-	if (GdClipArea(wp->psd, dx, dy, dx+width-1, dy+height-1) == CLIP_VISIBLE &&
-	    GdClipArea(wp->psd, dx, srcy, dx+width-1, srcy+height-1) == CLIP_VISIBLE) {
-		vga_scroll_rows(dx, dy, srcy, width, height);
-		result = GR_TRUE;
-	}
-	GdFixCursor(wp->psd);
-out:
-	SERVER_UNLOCK();
-	return result;
-#else
-	return GR_FALSE;
-#endif
-}
-
 /*
  * Copy a rectangle from one drawable to another or the same
  */
@@ -3580,10 +3532,6 @@ GrGetWMProperties(GR_WINDOW_ID wid, GR_WM_PROPERTIES *props)
 	props->flags = GR_WM_FLAGS_PROPS | GR_WM_FLAGS_TITLE |
 		GR_WM_FLAGS_BACKGROUND | GR_WM_FLAGS_BORDERSIZE |
 		GR_WM_FLAGS_BORDERCOLOR;
-#if NANOX_VGA_SCROLL
-	if (wid == GR_ROOT_WINDOW_ID && vga_scroll_supported(wp->psd))
-		props->flags |= GR_WM_FLAGS_SCREEN_SCROLL;
-#endif
 	props->props = wp->props;
 	props->background = wp->background;
 	props->bordersize = wp->bordersize;

@@ -1397,17 +1397,4 @@ typedef struct {
 	IDTYPE	imageid;
 } nxDrawImagePartToFitReq;
 
-#define GrNumScrollArea         126
-typedef struct {
-	BYTE8	reqType;
-	BYTE8	hilength;
-	UINT16	length;
-	IDTYPE	drawid;
-	IDTYPE	gcid;
-	INT16	x;
-	INT16	y;
-	INT16	width;
-	INT16	height;
-	INT16	srcy;
-} nxScrollAreaReq;
-#define GrTotalNumCalls         127
+#define GrTotalNumCalls         126

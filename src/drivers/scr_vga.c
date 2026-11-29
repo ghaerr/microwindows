@@ -92,19 +92,6 @@ int vga_hwterm(void);
 #define VGA_640x480x16      0x12        /* 640x480 16 color/4bpp */
 #define TEXT_MODE           0x03        /* 80x25 text mode */
 
-#if NANOX_VGA_SCROLL
-/* Only the actual 640x480 four-plane VGA driver has the latch-copy path. */
-int
-vga_scroll_supported(PSD psd)
-{
-    return psd == &scrdev && (psd->flags & PSF_SCREEN) &&
-           psd->xres == 640 && psd->yres == 480 &&
-           psd->xvirtres == 640 && psd->yvirtres == 480 &&
-           psd->planes == 4 && psd->bpp == 4 && psd->pitch == 80 &&
-           psd->portrait == MWPORTRAIT_NONE;
-}
-#endif
-
 static int hwinit;
 
 static PSD

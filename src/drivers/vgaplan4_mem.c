@@ -131,47 +131,6 @@ mempl4_drawvertline(PSD psd, MWCOORD x, MWCOORD y1, MWCOORD y2, MWPIXELVAL c)
 		}
 }
 
-#if NANOX_VGA_SCROLL
-/* Copy aligned columns in VGA write mode 1. Each source read loads all four
- * latches. The following video write stores those latches without conversion. */
-void
-vga_scroll_rows(MWCOORD x, MWCOORD dsty, MWCOORD srcy, MWCOORD w, MWCOORD h)
-{
-	FARADDR src, dst, from, to;
-	int stride = 80, n;
-
-	if (dsty > srcy) {
-		dsty += h - 1;
-		srcy += h - 1;
-		stride = -80;
-	}
-	dst = EGA_BASE + ((unsigned)dsty * 80U + ((unsigned)x >> 3));
-	src = EGA_BASE + ((unsigned)srcy * 80U + ((unsigned)x >> 3));
-	DRAWON;
-	set_write_planes(15);
-	set_mode(1);
-	while (h--) {
-		from = src;
-		to = dst;
-		n = w >> 3;
-		while (n--) {
-			unsigned char latch = GETBYTE_FP(from++);
-			PUTBYTE_FP(to++, latch);
-		}
-		if (h) {
-			src += stride;
-			dst += stride;
-		}
-	}
-	set_mode(0);
-	set_enable_sr(15);
-	set_read_plane(0);
-	set_op(0);
-	select_and_set_mask(255);
-	DRAWOFF;
-}
-#endif
-
 /* srccopy bitblt, opcode is currently ignored*/
 /* copy from memdc to memdc*/
 static void
@@ -219,6 +178,60 @@ mempl4_to_mempl4_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD
 
 /* srccopy bitblt, opcode is currently ignored*/
 /* copy from vga memory to vga memory, psd's ignored for speed*/
+#if ELKS
+/* In VGA write mode 1, each read and following write move all four planes.
+ * The source and destination are the same framebuffer; copy like memmove. */
+static void
+vga_blit_aligned(PSD psd, MWCOORD dx, MWCOORD dy, MWCOORD sx, MWCOORD sy,
+                 MWCOORD w, MWCOORD h)
+{
+	FARADDR src, dst, from, to;
+	int pitch = BYTESPERLINE(psd), stride = pitch, n;
+	int bytes = w >> 3, reverse = dy == sy && dx > sx;
+
+	if (dx == sx && dy == sy)
+		return;
+	if (dy > sy) {
+		dy += h - 1;
+		sy += h - 1;
+		stride = -pitch;
+	}
+	dst = SCREENBASE(psd) + (unsigned)dy * pitch + (dx >> 3);
+	src = SCREENBASE(psd) + (unsigned)sy * pitch + (sx >> 3);
+	DRAWON;
+	set_write_planes(15);
+	set_mode(1);
+	while (h--) {
+		from = src;
+		to = dst;
+		n = bytes;
+		if (reverse) {
+			from += bytes;
+			to += bytes;
+			while (n--) {
+				unsigned char latch = GETBYTE_FP(--from);
+				PUTBYTE_FP(--to, latch);
+			}
+		} else {
+			while (n--) {
+				unsigned char latch = GETBYTE_FP(from++);
+				PUTBYTE_FP(to++, latch);
+			}
+		}
+		if (h) {
+			src += stride;
+			dst += stride;
+		}
+	}
+	set_mode(0);
+	set_enable_sr(15);
+	set_read_plane(0);
+	set_op(0);
+	select_and_set_mask(255);
+	DRAWOFF;
+}
+#endif
+
 static void
 vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 	PSD srcpsd, MWCOORD srcx, MWCOORD srcy, int op)
@@ -238,6 +251,14 @@ vga_to_vga_blit(PSD dstpsd, MWCOORD dstx, MWCOORD dsty, MWCOORD w, MWCOORD h,
 	assert (dsty+h <= dstpsd->yres);
 	assert (srcx+w <= srcpsd->xres);
 	assert (srcy+h <= srcpsd->yres);
+#if ELKS
+	if (dstpsd == srcpsd && !dstpsd->portrait && dstpsd->planes == 4 &&
+	    dstpsd->xres == 640 && dstpsd->yres == 480 && op == MWROP_COPY &&
+	    !((dstx | srcx | w) & 7)) {
+		vga_blit_aligned(dstpsd, dstx, dsty, srcx, srcy, w, h);
+		return;
+	}
+#endif
 	assert (srcx != dstx);			/* FIXME use EPRINTF */
 
 	DRAWON;

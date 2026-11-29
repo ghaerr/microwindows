@@ -3449,44 +3449,6 @@ GrDrawImageFromBuffer(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD x, GR_COORD y,
 #endif /* MW_FEATURE_IMAGES */
 
 /**
- * Move existing pixels vertically within an owned, visible screen window.
- * Check GR_WM_FLAGS_SCREEN_SCROLL on the root before making this request.
- * A false result leaves the pixels in place and the caller must redraw.
- */
-GR_BOOL
-GrScrollArea(GR_DRAW_ID id, GR_GC_ID gc, GR_COORD x, GR_COORD y,
-    GR_SIZE width, GR_SIZE height, GR_COORD sy)
-{
-	nxScrollAreaReq *req;
-	EVENT_LIST *pending;
-	GR_BOOL ok = GR_FALSE;
-	ACCESS_PER_THREAD_DATA()
-
-	LOCK(&nxGlobalLock);
-	/* A preceding synchronous request can have already buffered an
-	 * exposure locally. The server can only check its own queue. */
-	for (pending = evlist; pending; pending = pending->next) {
-		if (pending->event.type == GR_EVENT_TYPE_EXPOSURE &&
-		    pending->event.exposure.wid == id) {
-			UNLOCK(&nxGlobalLock);
-			return GR_FALSE;
-		}
-	}
-	req = AllocReq(ScrollArea);
-	req->drawid = id;
-	req->gcid = gc;
-	req->x = x;
-	req->y = y;
-	req->width = width;
-	req->height = height;
-	req->srcy = sy;
-	if (TypedReadBlock(&ok, sizeof(ok), GrNumScrollArea) == -1)
-		ok = GR_FALSE;
-	UNLOCK(&nxGlobalLock);
-	return ok;
-}
-
-/**
  * Copies the specified area of the specified size between the specified
  * drawables at the specified positions using the specified graphics context
  * and ROP codes. 0 is a sensible default ROP code in most cases.
@@ -4072,12 +4034,8 @@ GrGetWMProperties(GR_WINDOW_ID wid, GR_WM_PROPERTIES *props)
 	req = AllocReq(GetWMProperties);
 	req->windowid = wid;
 
-	if (TypedReadBlock(props, sizeof(GR_WM_PROPERTIES), GrNumGetWMProperties) == -1 ||
-	    ReadBlock(&textlen, sizeof(textlen)) == -1) {
-		memset(props, 0, sizeof(*props));
-		UNLOCK(&nxGlobalLock);
-		return;
-	}
+	TypedReadBlock(props, sizeof(GR_WM_PROPERTIES), GrNumGetWMProperties);
+	ReadBlock(&textlen, sizeof(textlen));
 	if(!textlen) {
 		props->title = NULL;
 		UNLOCK(&nxGlobalLock);

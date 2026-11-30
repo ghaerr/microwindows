@@ -105,29 +105,31 @@ GdCreatePixmap(PSD rootpsd, MWCOORD width, MWCOORD height, MWIMGDATFMT format, v
 	if (!pmd)
 		return NULL;
 
-	GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch);
+	if (!GdCalcMemGCAlloc(pmd, width, height, planes, bpp, &size, &pitch))
+		goto err;
 
-	/* Allocate space for pixel values */
 	if (!pixels) {
 		pixels = calloc(size, 1);
+		if (!pixels)
+			goto err;
+		pmd->addr = pixels;
 		pmd->flags |= PSF_ADDRMALLOC;
 	}
-	if (!pixels) {
-err:
-		pmd->FreeMemGC(pmd);
-		return NULL;
-	}
- 
-	/* allocate palette*/
-	if (palsize && (pmd->palette = calloc(palsize*sizeof(MWPALENTRY), 1)) == NULL)
+
+	if (palsize && (pmd->palette = calloc(palsize, sizeof(MWPALENTRY))) == NULL)
 		goto err;
 	pmd->palsize = palsize;
- 
-	pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels);
+
+	if (!pmd->MapMemGC(pmd, width, height, planes, bpp, data_format, pitch, size, pixels))
+		goto err;
 	pmd->pixtype = pixtype;		/* save pixtype for proper colorval creation*/
 	pmd->ncolors = (pmd->bpp >= 24)? (1L << 24): (1 << pmd->bpp);
 
 	return pmd;
+
+err:
+	pmd->FreeMemGC(pmd);
+	return NULL;
 }
 
 void
@@ -219,6 +221,7 @@ gen_freememgc(PSD mempsd)
 	free(mempsd);
 }
 
+#if !SCREEN_TANDY
 /*
  * Calculate size and pitch of memory gc.
  * If bpp or planes is 0, use passed psd's bpp/planes.
@@ -286,6 +289,7 @@ GdCalcMemGCAlloc(PSD psd, int width, int height, int planes, int bpp,
 	*ppitch = pitch;
 	return 1;
 }
+#endif
 
 void
 gen_setportrait(PSD psd, int portraitmode)

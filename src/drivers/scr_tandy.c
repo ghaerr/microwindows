@@ -14,6 +14,7 @@
 
 #include <linuxmt/ntty.h>
 #include <linuxmt/mem.h>
+#include <errno.h>
 /* Compatibility with headers predating the companion ELKS driver.
  * A stock kernel rejecting either ioctl leaves graphics disabled. */
 #ifndef MEM_GETTANDY
@@ -22,7 +23,6 @@
 #ifndef MEM_GETPCJR
 #define MEM_GETPCJR 15
 #endif
-#include <stdio.h>
 #include <stdlib.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -101,52 +101,57 @@ unsigned int tandy_screen_segment;
 #define FNGR320x200	0x0009	/* function for graphics mode 320x200x16*/
 #define FNTEXT		0x0003	/* function for 80x25 text mode*/
 
+static unsigned graphics_segment(int fd)
+{
+    unsigned seg = 0;
+#ifdef MEM_GETGRAPHICS
+    if (ioctl(fd, MEM_GETGRAPHICS, &seg) == 0)
+        return seg == 0x9800 || seg == 0x1800 ? seg : 0;
+    if (errno != EINVAL && errno != ENOTTY)
+        return 0;
+#endif
+    /* Keep older companion kernels usable during the transition. */
+    if (ioctl(fd, MEM_GETTANDY, &seg) == 0 && seg == 0x9800)
+        return seg;
+    if (ioctl(fd, MEM_GETPCJR, &seg) == 0 && seg == 0x1800)
+        return seg;
+    return 0;
+}
+
 static PSD
 TANDY_open(PSD psd)
 {
 	extern PSUBDRIVER tandyplan4[4];
 	extern int tandy_init(PSD);
-	char *console;
 
 	/* Require kernel evidence, never an environment-variable assertion. */
 	{
-		unsigned int reserved = 0;
 		int fd = open("/dev/kmem", O_RDONLY);
-		if (fd >= 0) {
-            if (ioctl(fd, MEM_GETTANDY, &reserved) < 0 || reserved != 0x9800) {
-                reserved = 0;
-                if (ioctl(fd, MEM_GETPCJR, &reserved) < 0 || reserved != 0x1800)
-                    reserved = 0;
-            }
-        }
-        if (!reserved) {
-			if (fd >= 0) close(fd);
-			fprintf(stderr, "Tandy/PCjr: supporting kernel video reservation required\n");
+		unsigned seg = fd < 0 ? 0 : graphics_segment(fd);
+		if (fd >= 0)
+			close(fd);
+		if (!seg) {
+			EPRINTF("Tandy/PCjr: supporting kernel video reservation required\n");
 			return NULL;
 		}
-		tandy_screen_segment = reserved;
-		close(fd);
+		tandy_screen_segment = seg;
 	}
 
-	/* The text console shares TANDY video RAM. Keep console writes and
-	 * virtual-console switches out of the framebuffer until text mode
-	 * is restored. Do not use stderr: applications may redirect it. */
-	/* Match kbd_tty exactly, including when the caller uses another tty. */
-	console = getenv("CONSOLE");
-	console_fd = open(console ? console : "/dev/tty1", O_WRONLY | O_NONBLOCK);
-
-	if (console_fd < 0)
-		return NULL;
+	/* Console ownership keeps text writes out of the shared video RAM.
+	 * Prefer stdout; stdin also works when output goes to a log file. */
+	console_fd = STDOUT_FILENO;
 	if (ioctl(console_fd, DCGET_GRAPH, 0) < 0) {
-		close(console_fd);
-		console_fd = -1;
-		return NULL;
+		console_fd = STDIN_FILENO;
+		if (ioctl(console_fd, DCGET_GRAPH, 0) < 0) {
+			console_fd = -1;
+			return NULL;
+		}
 	}
 
 	int10(FNGR320x200, 0);
 	if ((GETBYTE_FP(MK_FP(0x0040, 0x0049)) & 0x7f) != 9) {
 		TANDY_close(psd);
-		fprintf(stderr, "Tandy: BIOS did not enter mode 09h\n");
+		EPRINTF("Tandy: BIOS did not enter mode 09h\n");
 		return NULL;
 	}
 
@@ -175,7 +180,6 @@ TANDY_close(PSD psd)
 	int10(FNTEXT, 0);           /* restore text before releasing ownership */
 	if (console_fd >= 0) {
 		ioctl(console_fd, DCREL_GRAPH, 0);
-		close(console_fd);
 		console_fd = -1;
 	}
 }

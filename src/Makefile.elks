@@ -53,7 +53,10 @@ ifeq ($(CONFIG_ARCH_IBMPC), y)
 DRIVERS += drivers/mou_ser.o drivers/kbd_tty.o
 DRIVERS += drivers/vgaplan4_asm.o
 
-ifeq ($(SCREEN_CGA), y)
+ifeq ($(SCREEN_TANDY), y)
+CFLAGS += -DUSE_SMALL_CURSOR=1 -DSCREEN_TANDY=1
+DRIVERS += drivers/scr_tandy.o drivers/tandy4.o
+else ifeq ($(SCREEN_CGA), y)
 CFLAGS += -DUSE_SMALL_CURSOR=1
 DRIVERS += drivers/scr_cga.o drivers/vgaplan4_cga.o drivers/vgaplan4_mem.o
 #DRIVERS += drivers/ramfont.o

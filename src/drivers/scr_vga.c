@@ -114,8 +114,7 @@ VGA_open(PSD psd)
 	    mode = VGA_640x480x16;
 
 #if ELKS
-	/* disallow console switching while in graphics mode*/
-	//ioctl(2, DCGET_GRAPH);
+	ioctl(0, DCGET_GRAPH);  /* disallow console switching, save text page */
 
 	if (hwinit)
 	    vga_hwinit();	/* init VGA graphics hardware w/o BIOS */
@@ -145,12 +144,12 @@ static void
 VGA_close(PSD psd)
 {
 #if ELKS
-	//ioctl(2, DCREL_GRAPH);    /* allow console switching again*/
 	if (hwinit)
 	    vga_hwterm();
 	else
 #endif
-	    int10(TEXT_MODE, 0);	/* init bios 80x25 text mode*/
+	    int10(TEXT_MODE, 0);  /* init bios 80x25 text mode*/
+	ioctl(0, DCREL_GRAPH);    /* allow console switching, restore text page */
 }
 
 static void

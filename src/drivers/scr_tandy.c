@@ -30,11 +30,7 @@
 #include "device.h"
 #include "vgaplan4.h"
 #include "genmem.h"
-#if ROMFONT
-#include "romfont.h"
-#else
 #include "genfont.h"
-#endif
 
 #define _MK_FP(seg,off) ((void __far *)((((unsigned long)(seg)) << 16) | (off)))
 
@@ -77,11 +73,7 @@ TANDY_mapmemgc(PSD psd, MWCOORD w, MWCOORD h, int planes, int bpp,
 
 SCREENDEVICE	scrdev = {
     0, 0, 0, 0, 0, 0, 0, NULL, 0, NULL, 0, 0, 0, 0, 0, 0,
-#if ROMFONT
-        pcrom_fonts,
-#else
         gen_fonts,
-#endif
         TANDY_open,
         TANDY_close,
         TANDY_setpalette,
@@ -94,7 +86,6 @@ SCREENDEVICE	scrdev = {
 };
 
 /* operating mode*/
-static int console_fd = -1;
 unsigned int tandy_screen_segment;
 
 /* int10 functions*/
@@ -137,16 +128,8 @@ TANDY_open(PSD psd)
 		tandy_screen_segment = seg;
 	}
 
-	/* Console ownership keeps text writes out of the shared video RAM.
-	 * Prefer stdout; stdin also works when output goes to a log file. */
-	console_fd = STDOUT_FILENO;
-	if (ioctl(console_fd, DCGET_GRAPH, 0) < 0) {
-		console_fd = STDIN_FILENO;
-		if (ioctl(console_fd, DCGET_GRAPH, 0) < 0) {
-			console_fd = -1;
-			return NULL;
-		}
-	}
+	if (ioctl(0, DCGET_GRAPH) < 0)  /* disallow console switching, save text page */
+		return NULL;
 
 	int10(FNGR320x200, 0);
 	if ((GETBYTE_FP(MK_FP(0x0040, 0x0049)) & 0x7f) != 9) {
@@ -167,10 +150,6 @@ TANDY_open(PSD psd)
     set_subdriver(psd, tandyplan4[0]);
 
 	tandy_init(psd);              /* init planes driver (sets psd->linelen)*/
-
-#if ROMFONT
-	pcrom_init(psd);            /* init pc rom font routines*/
-#endif
 	return psd;
 }
 
@@ -178,10 +157,7 @@ static void
 TANDY_close(PSD psd)
 {
 	int10(FNTEXT, 0);           /* restore text before releasing ownership */
-	if (console_fd >= 0) {
-		ioctl(console_fd, DCREL_GRAPH, 0);
-		console_fd = -1;
-	}
+	ioctl(0, DCREL_GRAPH);		/* allow console switching, restore text page */
 }
 
 static void

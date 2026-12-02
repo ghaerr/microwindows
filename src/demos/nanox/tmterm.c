@@ -150,6 +150,7 @@ draw_cell(int x, int y, wchar_t ch, TMTATTRS attrs)
     /* Draw character if visible */
     if (ch != L' ' && ch != TMT_INVALID_CHAR) {
         GrSetGCForeground(gc1, fg);
+        GrSetGCBackground(gc1, bg);
 
         /* Convert wchar_t to UTF-8 for GrText */
         char buf[8];

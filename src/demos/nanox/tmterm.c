@@ -150,6 +150,7 @@ draw_cell(int x, int y, wchar_t ch, TMTATTRS attrs)
     /* Draw character if visible */
     if (ch != L' ' && ch != TMT_INVALID_CHAR) {
         GrSetGCForeground(gc1, fg);
+        GrSetGCBackground(gc1, bg);
 
         /* Convert wchar_t to UTF-8 for GrText */
         char buf[8];
@@ -284,9 +285,7 @@ tmt_callback(tmt_msg_t m, TMT *v, const void *a, void *p)
         break;
 
     case TMT_MSG_CURSOR:
-        hide_cursor();
-        if (a && ((const char *)a)[0] == 't')
-            draw_cursor();
+        /* Cursor visibility change */
         break;
 
     default:

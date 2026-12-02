@@ -284,7 +284,9 @@ tmt_callback(tmt_msg_t m, TMT *v, const void *a, void *p)
         break;
 
     case TMT_MSG_CURSOR:
-        /* Cursor visibility change */
+        hide_cursor();
+        if (a && ((const char *)a)[0] == 't')
+            draw_cursor();
         break;
 
     default:

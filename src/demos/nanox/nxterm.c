@@ -1820,7 +1820,7 @@ again:
         GrError("Can't create %s\n", pty_name);
         return -1;
     }
-    if ((pid = fork()) == -1) {
+    if ((pid = vfork()) == -1) {
         GrError("No processes\n");
         return -1;
     }

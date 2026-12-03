@@ -344,7 +344,7 @@ GrOpen(void)
 	if (access(GR_NAMED_SOCKET, F_OK) < 0) {
 		if (!access(BIN_NANOX, F_OK)) {
 		    EPRINTF("Starting %s\n", BIN_NANOX);
-			if (fork() == 0) {
+			if (vfork() == 0) {
 				execl(BIN_NANOX, BIN_NANOX, NULL);
 				exit(1);
 			}

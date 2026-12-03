@@ -400,7 +400,7 @@ void image_select_cb(const char *path)
     if (!path || strcmp(path, "[]") == 0)
         return;
 
-    pid = fork();
+    pid = vfork();
     if (pid != 0)
         return;
 
@@ -438,7 +438,7 @@ void edit_file_cb(const char *path)
     if (!path || strcmp(path, "[]") == 0)
         return;
 
-    pid = fork();
+    pid = vfork();
     if (pid != 0)
         return;
 
@@ -512,7 +512,7 @@ static void handle_menu_click(int x, int y,
 				
             } else {
 
-                const char *exe;
+                static const char *exe;
 
                 if (!strcmp(apps[i], "Calculator"))      exe = "nxcalc";
                 else if (!strcmp(apps[i], "Clock"))      exe = "nxclock";
@@ -525,7 +525,7 @@ static void handle_menu_click(int x, int y,
                 snprintf(cmd, sizeof(cmd),
                          APP_PATH "%s", exe);
 
-                if (fork() == 0) {
+                if (vfork() == 0) {
                     execl(cmd, exe, NULL);
                     _exit(1);
                 }
@@ -560,7 +560,7 @@ static void handle_menu_click(int x, int y,
             }
             else if (!strcmp(sys[i], "Restart computer")) {
                 unlink(GR_NAMED_SOCKET); /* ensures Nano X will start after PC restart */
-				if (fork() == 0) {
+				if (vfork() == 0) {
                     execl("/bin/shutdown",
                           "shutdown",
                           "-r",

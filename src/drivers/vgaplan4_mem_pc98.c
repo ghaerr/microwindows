@@ -196,9 +196,18 @@ pc98_copy_row(FARADDR dst, FARADDR src, unsigned bytes)
 	unsigned from = (unsigned long) src;
 	unsigned seg = (unsigned long) dst >> 16;
 	__asm__ volatile (
-		"push %%ds\n\tpush %%es\n\tmov %%ax, %%ds\n\tmov %%ax, %%es\n\tcld\n\t"
-		"shr $1, %%cx\n\trep movsw\n\tjnc 1f\n\tmovsb\n1:\t"
-		"pop %%es\n\tpop %%ds"
+		"push %%ds\n\t"
+		"push %%es\n\t"
+		"mov %%ax, %%ds\n\t"
+		"mov %%ax, %%es\n\t"
+		"cld\n\t"
+		"shr $1, %%cx\n\t"
+		"rep movsw\n\t"
+		"jnc 1f\n\t"
+		"movsb\n\t"
+		"1:\n\t"
+		"pop %%es\n\t"
+		"pop %%ds"
 		: "+S"(from), "+D"(to), "+c"(bytes)
 		: "a"(seg) : "cc", "memory");
 #else

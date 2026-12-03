@@ -244,20 +244,27 @@ MOU_Open(MOUSEDEVICE *pmd)
 #endif
 	termios.c_lflag &= ~(ECHO | ECHONL | ICANON | IEXTEN | ISIG);
 	termios.c_iflag &= ~(ICRNL | INPCK | ISTRIP | IXON | BRKINT | IGNBRK);
-	termios.c_cflag &= ~(CSIZE | PARENB);
+	termios.c_cflag &= ~(CSIZE | CSTOPB | PARENB);
 	termios.c_cflag |= CREAD;
-	if (parse == ParseMS)
-		termios.c_cflag &= ~CSTOPB;
 	/* MS and logi mice use 7 bits*/
-	if (!strcmp(type, "ps2") || !strcmp(type, "pc"))
-		termios.c_cflag |= CS8;
-	else
-		termios.c_cflag |= CS7;
+	termios.c_cflag |= (!strcmp(type, "ps2") || !strcmp(type, "pc"))? CS8: CS7;
 	termios.c_cc[VMIN] = 0;
 	termios.c_cc[VTIME] = 0;
 
 	tcsetattr(mouse_fd, TCSAFLUSH, &termios);
 #endif /* TERMIOS*/
+
+#if UNUSED
+	/* sequence to mouse device to send ImPS/2 or ms wheel events*/
+	static const unsigned char imps2[] = { 0xf3, 200, 0xf3, 100, 0xf3, 80 };
+	char buf[4];
+
+	/* try to switch the mouse to ImPS/2 protocol*/
+	if (write(mouse_fd, imps2, sizeof(imps2)) != sizeof(imps2))
+		/*EPRINTF("Can't switch to ImPS/2 protocol\n")*/;
+	if (read(mouse_fd, buf, 4) != 1 || buf[0] != 0xF4)
+		/*EPRINTF("Failed to switch to ImPS/2 protocol.\n")*/;
+#endif
 
 	/* initialize data*/
 	availbuttons = parse == ParseMS ? (MWBUTTON_L | MWBUTTON_R | MWBUTTON_M |

@@ -67,6 +67,33 @@ translateXEventType(int xtype)
 
 }
 
+/* translate nano-X keyboard modifiers to an X11 state mask*/
+static unsigned int
+translateModifiers(GR_KEYMOD modifiers)
+{
+	unsigned int state = 0;
+
+	if (modifiers & MWKMOD_CTRL)
+		state |= ControlMask;
+	if (modifiers & MWKMOD_SHIFT)
+		state |= ShiftMask;
+	if (modifiers & MWKMOD_ALT)
+		state |= Mod1Mask;
+	if (modifiers & MWKMOD_SCR)
+		state |= Mod5Mask;
+	if (modifiers & MWKMOD_NUM)
+		state |= Mod2Mask;
+	return state;
+}
+
+/* equivalent to translateModifiers, additionally setting LockMask
+   for caps locks*/
+static unsigned int
+translatePointerModifiers(GR_KEYMOD modifiers)
+{
+	return translateModifiers(modifiers) | ((modifiers & MWKMOD_CAPS)? LockMask: 0);
+}
+
 /* translate nano-X event to X11 event*/
 static void
 translateNXEvent(Display *dpy, GR_EVENT * ev, XEvent * event)
@@ -127,7 +154,7 @@ translateNXEvent(Display *dpy, GR_EVENT * ev, XEvent * event)
 			event->xmotion.is_hint = NotifyNormal;
 			event->xmotion.same_screen = True;
 
-			/* FIXME:  Add keyboard modifiers */
+			event->xmotion.state = translatePointerModifiers(pev->modifiers);
 			if (pev->buttons & GR_BUTTON_L)
 				event->xmotion.state |= Button1Mask;
 			if (pev->buttons & GR_BUTTON_M)
@@ -157,7 +184,7 @@ translateNXEvent(Display *dpy, GR_EVENT * ev, XEvent * event)
 
 			/* FIXME: What about the whole OwnerGrabButton thing? */
 
-			/* FIXME:  Add in the keyboard modifiers */
+			event->xbutton.state = translatePointerModifiers(pev->modifiers);
 			if (pev->changebuttons & GR_BUTTON_L)
 				event->xbutton.button = Button1;
 			else if (pev->changebuttons & GR_BUTTON_M)
@@ -195,7 +222,7 @@ translateNXEvent(Display *dpy, GR_EVENT * ev, XEvent * event)
 			event->xbutton.y_root = pev->rooty;
 			event->xbutton.same_screen = True;
 
-			/* FIXME:  Add in the keyboard modifiers */
+			event->xbutton.state = translatePointerModifiers(pev->modifiers);
 			event->xbutton.button = 0;
 			if (pev->changebuttons & GR_BUTTON_L)
 				event->xbutton.button = Button1;
@@ -239,18 +266,12 @@ translateNXEvent(Display *dpy, GR_EVENT * ev, XEvent * event)
 			event->xkey.keycode = pev->scancode; /* note: not mwkey value*/
 			event->xkey.same_screen = True;
 
-			if (pev->modifiers & MWKMOD_CTRL)
-				event->xkey.state |= ControlMask;
-			if (pev->modifiers & MWKMOD_SHIFT)
-				event->xkey.state |= ShiftMask;
-			if (pev->modifiers & MWKMOD_ALT)
-				event->xkey.state |= Mod1Mask;
+			event->xkey.state = translateModifiers(pev->modifiers);
+			/* Keep Caps Lock as Shift for key events, since XLookupString expects it.
+			   Ideally we'd set LockMask here, and treat it as ShiftMask for letters
+			   in XLookupString. */
 			if (pev->modifiers & MWKMOD_CAPS)
 				event->xkey.state |= ShiftMask;
-			if (pev->modifiers & MWKMOD_SCR)
-				event->xkey.state |= Mod5Mask;
-			if (pev->modifiers & MWKMOD_NUM)
-				event->xkey.state |= Mod2Mask;
 		}
 		break;
 	case GR_EVENT_TYPE_EXPOSURE:

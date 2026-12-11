@@ -42,6 +42,7 @@ XOpenDisplay(_Xconst char *display)
 
 	if ((dpy = (Display *)Xcalloc(1, sizeof(Display))) == NULL)
 		return OutOfMemory(dpy);
+	_nxErrorDisplay = dpy;
 
 	/* Initialize as much of the display structure as we can.*/
 	dpy->fd			= fd;

@@ -94,6 +94,9 @@ int _nxDelAllProperty(Window w);
 /* SelInput.c*/
 GR_EVENT_MASK _nxTranslateEventMask(unsigned long mask);
 
+/* ErrorHandler.c*/
+extern Display *_nxErrorDisplay;
+
 /* CrCursor.c*/
 GR_CURSOR_ID _nxCreateCursor(GR_WINDOW_ID cursor, GR_RECT * cbb,
 	GR_WINDOW_ID mask, GR_RECT * mbb, int hotx, int hoty,

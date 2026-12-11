@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 #include "nxlib.h"
 
@@ -70,6 +71,36 @@ _nxErrorHandler(GR_EVENT * event)
 	e.resourceid = event->error.id;
 	e.error_code = x_error_code(event->error.code);
 	_errorfunc(_nxErrorDisplay, &e);
+}
+
+static const char *const error_names[] = {
+	"Success", "BadRequest", "BadValue", "BadWindow", "BadPixmap",
+	"BadAtom", "BadCursor", "BadFont", "BadMatch", "BadDrawable",
+	"BadAccess", "BadAlloc", "BadColor", "BadGC", "BadIDChoice",
+	"BadName", "BadLength", "BadImplementation"
+};
+
+int
+XGetErrorText(Display *display, int code, char *buffer, int length)
+{
+	if (length <= 0)
+		return 0;
+	if (code >= 0 && code < (int)(sizeof(error_names) / sizeof(error_names[0])))
+		snprintf(buffer, length, "%s", error_names[code]);
+	else
+		snprintf(buffer, length, "%d", code);
+	return 0;
+}
+
+/* there is no error database: return the default*/
+int
+XGetErrorDatabaseText(Display *display, _Xconst char *name,
+	_Xconst char *message, _Xconst char *default_string, char *buffer,
+	int length)
+{
+	if (length > 0)
+		snprintf(buffer, length, "%s", default_string? default_string: "");
+	return 0;
 }
 
 XErrorHandler

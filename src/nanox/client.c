@@ -30,6 +30,9 @@
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/un.h>
+#if UNIX
+#include <fcntl.h>
+#endif
 
 #if HAVE_SHAREDMEM_SUPPORT
 #include <sys/types.h>
@@ -356,6 +359,10 @@ GrOpen(void)
 	/* try to get socket*/
 	if ((nxSocket = socket(ADDR_FAM, SOCK_STREAM, 0)) == -1)
 		return -1;
+#if UNIX
+	/* Close the Nano-X socket on exec to avoid leaking it.*/
+	fcntl(nxSocket, F_SETFD, FD_CLOEXEC);
+#endif
 
 	/* initialize global critical section lock*/
 	LOCK_INIT(&nxGlobalLock);

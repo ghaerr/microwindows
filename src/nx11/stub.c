@@ -102,8 +102,6 @@ int _XFlushGCCache() { DPRINTF("_XFlushGCCache called\n"); return 0; }
 void XFreeFontSet(int i, int j) { DPRINTF("XFreeFontSet called\n"); } 
 int _XGetBitsPerPixel() { DPRINTF("_XGetBitsPerPixel called\n"); return 0; } 
 //int XGetGCValues(void* d, int gc, unsigned long vm, void* vr) { DPRINTF("XGetGCVAlues called\n"); return 0; }
-int XGetErrorDatabaseText(void* i, char* j, char* k, char* l, char* m, int n) { DPRINTF("XGetErrorDatabaseText called\n"); return 0; } 
-int XGetErrorText(void* i, int j, char* k, int l) { DPRINTF("XGetErrorText called\n"); return 0; } 
 int _XGetScanlinePad() { DPRINTF("_XGetScanlinePad called\n"); return 0; } 
 
 //int XGetWMHints() { DPRINTF("XGetWMHints called\n"); return 0; } 

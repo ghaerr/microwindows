@@ -3646,6 +3646,32 @@ GrReadArea(GR_DRAW_ID id,GR_COORD x,GR_COORD y,GR_SIZE width,
 	TypedReadBlock(pixels, size, GrNumReadArea);
 	UNLOCK(&nxGlobalLock);
 }
+#elif ELKS
+/* On compact builds first negotiate GR_MODE_HAVE_READPIXEL via GrGetGCInfo.
+ * Only 1x1 indexed reads are supported; 255 means refused or unavailable.
+ * The full GrReadArea API and protocol above are unchanged. */
+void
+GrReadArea(GR_DRAW_ID id, GR_COORD x, GR_COORD y, GR_SIZE width,
+           GR_SIZE height, GR_PIXELVAL *pixels)
+{
+    nxReadAreaReq *req;
+    if (!pixels)
+        return;
+    *pixels = 255;
+    if (width != 1 || height != 1)
+        return;
+    LOCK(&nxGlobalLock);
+    req = AllocReq(ReadArea);
+    req->drawid = id;
+    req->x = x;
+    req->y = y;
+    req->width = 1;
+    req->height = 1;
+    if (TypedReadBlock(pixels, sizeof(*pixels), GrNumReadArea) == -1)
+        *pixels = 255;
+    UNLOCK(&nxGlobalLock);
+}
+
 #endif
 
 /**

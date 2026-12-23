@@ -99,6 +99,7 @@ typedef struct {
 
 #define GR_MODE_DRAWMASK	0x00FF
 #define GR_MODE_EXCLUDECHILDREN	0x0100		/* exclude children on clip*/
+#define GR_MODE_HAVE_READPIXEL	0x1000		/* compact one-pixel ReadArea supported; query only */
 
 /* Line modes */
 #define GR_LINE_SOLID           MWLINE_SOLID

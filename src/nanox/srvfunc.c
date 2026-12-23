@@ -929,6 +929,54 @@ GrCopyGC(GR_GC_ID gc)
 	return id;
 }
 
+#if ELKS && !MW_FEATURE_AREAS
+/* Compact readback is limited to indexed hardware with a reserved refusal
+ * value.  Reject window borders and occlusion, not merely hidden interiors. */
+static int
+CompactReadbackAvailable(PSD psd)
+{
+    return psd && psd->ReadPixel && psd->pixtype == MWPF_PALETTE &&
+           (psd->ncolors == 2 || psd->ncolors == 4 || psd->ncolors == 16);
+}
+
+static int
+ReadbackOverlap(GR_WINDOW *wp, long x1, long y1, long x2, long y2)
+{
+    long left = (long)wp->x - wp->bordersize;
+    long top = (long)wp->y - wp->bordersize;
+    long right = (long)wp->x + wp->width + wp->bordersize;
+    long bottom = (long)wp->y + wp->height + wp->bordersize;
+    return wp->realized && x1 < right && y1 < bottom &&
+           x2 > left && y2 > top;
+}
+
+static int
+CompactVisibleRect(GR_WINDOW *wp, long x1, long y1, long x2, long y2)
+{
+    GR_WINDOW *p, *s;
+    for (s = wp->children; s; s = s->siblings)
+        if (ReadbackOverlap(s, x1, y1, x2, y2))
+            return 0;
+    for (p = wp; p; p = p->parent) {
+        if (!p->realized || !p->output || p->clipregion ||
+            x1 < p->x || y1 < p->y ||
+            x2 > (long)p->x + p->width ||
+            y2 > (long)p->y + p->height)
+            return 0;
+        if (p == rootwp)
+            return 1;
+        if (!p->parent)
+            return 0;
+        for (s = p->parent->children; s && s != p; s = s->siblings)
+            if (ReadbackOverlap(s, x1, y1, x2, y2))
+                return 0;
+        if (s != p)
+            return 0;
+    }
+    return 0;
+}
+#endif
+
 /*
  * Return information about the specified graphics context.
  */
@@ -953,6 +1001,10 @@ GrGetGCInfo(GR_GC_ID gc, GR_GC_INFO *gcip)
 
 	gcip->gcid = gc;
 	gcip->mode = gcp->mode;
+#if ELKS && !MW_FEATURE_AREAS
+    if (rootwp && CompactReadbackAvailable(rootwp->psd))
+        gcip->mode |= GR_MODE_HAVE_READPIXEL;
+#endif
 	gcip->region = gcp->regionid;
 	gcip->xoff = gcp->xoff;
 	gcip->yoff = gcp->yoff;
@@ -2326,6 +2378,8 @@ GrSetGCMode(GR_GC_ID gc, int mode)
 
 	SERVER_LOCK();
 
+	mode &= ~GR_MODE_HAVE_READPIXEL; /* query-only capability */
+
 	gcp = GsFindGC(gc);
 	if (!gcp || gcp->mode == mode) {
 		SERVER_UNLOCK();
@@ -3137,6 +3191,40 @@ GrReadArea(GR_DRAW_ID id,GR_COORD x,GR_COORD y,GR_SIZE width,GR_SIZE height, GR_
 
 	SERVER_UNLOCK();
 }
+#elif ELKS
+/* Compact one-pixel readback: 255 refuses unavailable/occluded/unowned
+ * window pixels. Root retains the existing desktop sampling semantics. */
+void
+GrReadArea(GR_DRAW_ID id, GR_COORD x, GR_COORD y, GR_SIZE width,
+           GR_SIZE height, GR_PIXELVAL *pixels)
+{
+    GR_WINDOW *wp;
+    long sx, sy;
+    if (!pixels)
+        return;
+    *pixels = 255;
+    if (width != 1 || height != 1 || x < 0 || y < 0)
+        return;
+    SERVER_LOCK();
+    wp = GsFindWindow(id);
+    if (!wp || !wp->realized || !wp->output || !rootwp ||
+        (wp != rootwp && wp->owner != curclient) ||
+        wp->psd != rootwp->psd || !CompactReadbackAvailable(wp->psd) ||
+        x >= wp->width || y >= wp->height)
+        goto done;
+    sx = (long)wp->x + x;
+    sy = (long)wp->y + y;
+    if (sx < 0 || sy < 0 || sx >= wp->psd->xvirtres || sy >= wp->psd->yvirtres)
+        goto done;
+    if (wp != rootwp && !CompactVisibleRect(wp, sx, sy, sx + 1, sy + 1))
+        goto done;
+    GdReadArea(wp->psd, (GR_COORD)sx, (GR_COORD)sy, 1, 1, pixels);
+    if (*pixels >= wp->psd->ncolors)
+        *pixels = 255;
+done:
+    SERVER_UNLOCK();
+}
+
 #endif
 
 /*

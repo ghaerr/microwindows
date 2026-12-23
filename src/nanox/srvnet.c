@@ -908,6 +908,14 @@ GrReadAreaWrapper(void *r)
 	GsWriteType(current_fd,GrNumReadArea);
 	GsWrite(current_fd, area, size);
 	free(area);
+#elif ELKS
+    nxReadAreaReq *req = r;
+    GR_PIXELVAL pixel = 255;
+    if (!req->hilength && GetReqLen(req) == sizeof(*req))
+        GrReadArea(req->drawid, req->x, req->y, req->width, req->height, &pixel);
+    if (GsWriteType(current_fd, GrNumReadArea) >= 0)
+        GsWrite(current_fd, &pixel, sizeof(pixel));
+
 #endif
 }
 

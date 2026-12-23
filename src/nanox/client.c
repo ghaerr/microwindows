@@ -1136,6 +1136,8 @@ GrPeekWaitEvent(GR_EVENT *ep)
 	UNLOCK(&nxGlobalLock);
 }
 
+#endif /* !MW_FEATURE_TINY */
+/* Compact clients need the synchronous nonblocking event request, too. */
 /**
  * Gets the next event from the event queue if there is one.  Returns
  * immediately with an event type of GR_EVENT_TYPE_NONE if the queue
@@ -1166,6 +1168,7 @@ GrCheckNextEvent(GR_EVENT *ep)
 	UNLOCK(&nxGlobalLock);
 }
 
+#if !MW_FEATURE_TINY
 /* builtin callback function for GrGetTypedEvent*/
 static GR_BOOL
 GetTypedEventCallback(GR_WINDOW_ID wid, GR_EVENT_MASK mask, GR_UPDATE_TYPE update,

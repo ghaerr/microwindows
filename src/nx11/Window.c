@@ -23,19 +23,25 @@ XCreateWindow(Display *dpy, Window parent, int x, int y,
 		parent = GR_ROOT_WINDOW_ID;
 
 	if (class == InputOnly)
-		wid = GrNewInputWindow((GR_WINDOW_ID)parent, x, y, width, height);
+		wid = GrNewInputWindow((GR_WINDOW_ID)parent, x < 0? 0: x, y < 0? 0: y, width, height);
 	else {
 		if (valuemask & CWBackPixel)
 			bkgnd = _nxColorvalFromPixelval(dpy, attributes->background_pixel);
 
 		if (valuemask & CWBorderPixel)
 			border = _nxColorvalFromPixelval(dpy, attributes->border_pixel);
-
-		wid = GrNewWindow((GR_WINDOW_ID)parent, x, y, width, height, borderWidth,
+		
+		/* NanoX's GrNewWindow treats negative coordinates as a request for automatic placement, but
+	     * X11 allows them as explicit coordinates. If the coordinates are negative, place the window
+		 * at (0,0) and move it to the requested position below.*/
+		wid = GrNewWindow((GR_WINDOW_ID)parent, x < 0? 0: x, y < 0? 0: y, width, height, borderWidth,
 			bkgnd, border);
 	}
 	if (!wid)
 		return 0;
+
+	if (x < 0 || y < 0)
+		GrMoveWindow(wid, x, y);
 
 	/* if override_redirect set, assume popup-style window*/
 	if ((valuemask & CWOverrideRedirect) && attributes->override_redirect) {

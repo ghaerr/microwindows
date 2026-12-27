@@ -29,36 +29,22 @@ XQueryPointer(Display * display, Window w, Window *root, Window *child,
 	return True;
 }
 
+/* The mapped child of win that holds x,y (relative to win), or None*/
 static GR_WINDOW_ID
 _checkWindowCoords(GR_WINDOW_ID win, int x, int y)
 {
 	GR_WINDOW_ID cwin;
 	GR_WINDOW_INFO winfo;
 
-	/* Go through each of the children and compare them */
 	GrGetWindowInfo(win, &winfo);
-	if (!winfo.child)
-		return (win);
-
-	cwin = winfo.child;
-
-	do {
-		GR_WINDOW_ID ret;
+	for (cwin = winfo.child; cwin; cwin = winfo.sibling) {
 		GrGetWindowInfo(cwin, &winfo);
-
-		if (x >= winfo.x && x <= winfo.x + winfo.width &&
-		    y >= winfo.y && y <= winfo.x + winfo.height
-		    && winfo.mapped) {
-			ret = _checkWindowCoords(cwin, x - winfo.x,
-						 y - winfo.y);
-			if (ret)
-				return (ret);
-		}
-
-		cwin = winfo.sibling;
-	} while (cwin);
-
-	return win;
+		if (x >= winfo.x && x < winfo.x + winfo.width &&
+		    y >= winfo.y && y < winfo.y + winfo.height
+		    && winfo.mapped)
+			return cwin;
+	}
+	return None;
 }
 
 Bool
@@ -100,11 +86,9 @@ XTranslateCoordinates(Display * display, Window src_w, Window dest_w,
 	*dest_x_return = rx - dx;
 	*dest_y_return = ry - dy;
 
-	/* Now, see if this window is actually within any of our children */
+	/* the child of dest_w holding the point, if any*/
 	*child_return = _checkWindowCoords((GR_WINDOW_ID) dest_w,
 				*dest_x_return, *dest_y_return);
-	if (*child_return == dest_w)
-		*child_return = None;
 
 	return True;
 }

@@ -1720,15 +1720,34 @@ GrSelectEvents(GR_WINDOW_ID wid, GR_EVENT_MASK eventmask)
 
 	/*
 	 * If it's a request for child updates to the root window,
-	 * then search entire list and send map events for
-	 * mapped windows now.  This allows a window manager
+	 * then go through child windows and send map events for
+	 * mapped windows now. This allows a window manager
 	 * to get the mapped window list without another API call.
 	 */
 	if (wid==GR_ROOT_WINDOW_ID && (eventmask & GR_EVENT_MASK_CHLD_UPDATE)) {
-		for (wp = listwp; wp; wp = wp->next) {
-			if (wp->realized)
-				GsDeliverUpdateEvent(wp, GR_UPDATE_MAP,
-					wp->x, wp->y, wp->width, wp->height);
+		for (wp = rootwp->children; wp; wp = wp->siblings) {
+			GR_EVENT_UPDATE *ep;
+
+			if (!wp->realized)
+				continue;
+#if NANOWM
+			if (wp->owner != curclient)
+				continue;
+#endif
+
+			ep = (GR_EVENT_UPDATE *) GsAllocEvent(curclient);
+			if (ep == NULL)
+				break;
+			ep->type = GR_EVENT_TYPE_CHLD_UPDATE;
+			ep->utype = GR_UPDATE_MAP;
+			ep->wid = GR_ROOT_WINDOW_ID;
+			ep->subwid = wp->id;
+			/* this is parent-relative, but the parent is the root window,
+			 * which is always at 0,0.*/
+			ep->x = wp->x;
+			ep->y = wp->y;
+			ep->width = wp->width;
+			ep->height = wp->height;
 		}
 	}
 

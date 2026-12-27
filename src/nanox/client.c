@@ -30,6 +30,9 @@
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/un.h>
+
+#include "mwconfig.h"
+
 #if UNIX
 #include <fcntl.h>
 #endif
@@ -52,7 +55,6 @@
 #endif
 
 #include "nano-X.h"
-#include "mwconfig.h"
 #include "nxproto.h"
 #include "lock.h"
 

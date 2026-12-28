@@ -1295,16 +1295,17 @@ GdBitmap(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height, const MWI
 }
 #endif
 
-/* Slow mono word MSB bitmap. The standalone entry owns cursor restore;
- * a caller batching preclipped glyphs restores after the whole draw. */
-static void
-bitmap_by_point(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
-	const MWIMAGEBITS *imagebits, int clipresult, MWBOOL restore_cursor)
+/* Point-by-point bitmap. Only a caller owning the outer cursor restore
+ * may pass CLIP_NORESTORE with a precomputed clip result. */
+void
+GdBitmapByPoint(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
+	const MWIMAGEBITS *imagebits, int clipresult)
 {
 	MWCOORD minx;
 	MWCOORD maxx;
 	MWIMAGEBITS bitvalue = 0;	/* bitmap word value */
 	int bitcount;			/* number of bits left in bitmap word */
+	MWBOOL restore_cursor;
 
 #if MWPIXEL_FORMAT != MWPF_PALETTE
 	DPRINTF("Using slow GdBitmapByPoint\n");
@@ -1316,6 +1317,9 @@ bitmap_by_point(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
 	if (clipresult < 0)
 		clipresult = GdClipArea(psd, x, y, x + width - 1, y + height - 1);
 
+	/* Strip the caller-owned restore option after resolving automatic clipping. */
+	restore_cursor = !(clipresult & CLIP_NORESTORE);
+	clipresult &= ~CLIP_NORESTORE;
 	if (clipresult == CLIP_INVISIBLE)
 		return;
 
@@ -1351,23 +1355,6 @@ bitmap_by_point(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
 	}
 	if (restore_cursor)
 		GdFixCursor(psd);
-}
-
-/* Keep ordinary standalone bitmap callers' cursor lifetime unchanged. */
-void
-GdBitmapByPoint(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
-	const MWIMAGEBITS *imagebits, int clipresult)
-{
-	bitmap_by_point(psd, x, y, width, height, imagebits, clipresult, TRUE);
-}
-
-/* Only the outer drawing batch owns GdFixCursor. The precalculated
- * visible clip has already checked/removed an overlapping cursor. */
-void
-GdBitmapByPointBatch(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
-	const MWIMAGEBITS *imagebits, int clipresult)
-{
-	bitmap_by_point(psd, x, y, width, height, imagebits, clipresult, FALSE);
 }
 
 /**

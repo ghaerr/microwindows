@@ -183,6 +183,9 @@ typedef struct _kbddevice {
 #define CLIP_VISIBLE		0
 #define CLIP_INVISIBLE		1
 #define CLIP_PARTIAL		2
+/* GdBitmapByPoint only: OR into a precomputed clip result when the
+ * outer drawing batch owns GdFixCursor. Negative auto clip unchanged. */
+#define CLIP_NORESTORE		4
 
 #define	MAX_CLIPRECTS 	200			/* max clip rects (obsolete)*/
 
@@ -222,9 +225,6 @@ void	GdMakePaletteConversionTable(PSD psd,MWPALENTRY *palette,int palsize,
 void	GdDrawImage(PSD psd,MWCOORD x, MWCOORD y, PMWIMAGEHDR pimage);
 void	GdBitmap(PSD psd,MWCOORD x,MWCOORD y,MWCOORD width,MWCOORD height,const MWIMAGEBITS *imagebits);
 void	GdBitmapByPoint(PSD psd,MWCOORD x,MWCOORD y,MWCOORD width,MWCOORD height,
-			const MWIMAGEBITS *imagebits, int clipresult);
-/* Preclipped drawing batch: caller restores cursor after the complete draw. */
-void	GdBitmapByPointBatch(PSD psd,MWCOORD x,MWCOORD y,MWCOORD width,MWCOORD height,
 			const MWIMAGEBITS *imagebits, int clipresult);
 void	GdPoly(PSD psd,int count, MWPOINT *points);
 void	GdFillPoly(PSD psd,int count, MWPOINT *points);

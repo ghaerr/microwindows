@@ -671,9 +671,8 @@ gen_drawtext(PMWFONT pfont, PSD psd, MWCOORD x, MWCOORD y,
 		}
 #if !SWIEROS
 		else
-			/* The full visible string was cursor-checked above.
-			 * Do not restore the cursor after an individual glyph. */
-			GdBitmapByPointBatch(psd, x, y, width, height, bitmap, clip);
+			/* Restore once after all glyphs, not after each bitmap. */
+			GdBitmapByPoint(psd, x, y, width, height, bitmap, clip | CLIP_NORESTORE);
 #endif
 		x += width;
 	}

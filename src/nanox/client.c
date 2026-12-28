@@ -30,9 +30,8 @@
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/un.h>
-#if UNIX
 #include <fcntl.h>
-#endif
+#include "mwconfig.h"
 
 #if HAVE_SHAREDMEM_SUPPORT
 #include <sys/types.h>
@@ -52,7 +51,6 @@
 #endif
 
 #include "nano-X.h"
-#include "mwconfig.h"
 #include "nxproto.h"
 #include "lock.h"
 

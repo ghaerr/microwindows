@@ -1295,10 +1295,11 @@ GdBitmap(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height, const MWI
 }
 #endif
 
-/* slow draw a mono word msb bitmap, use precalced clipresult if passed*/
-void
-GdBitmapByPoint(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
-	const MWIMAGEBITS *imagebits, int clipresult)
+/* Slow mono word MSB bitmap. The standalone entry owns cursor restore;
+ * a caller batching preclipped glyphs restores after the whole draw. */
+static void
+bitmap_by_point(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
+	const MWIMAGEBITS *imagebits, int clipresult, MWBOOL restore_cursor)
 {
 	MWCOORD minx;
 	MWCOORD maxx;
@@ -1348,7 +1349,25 @@ GdBitmapByPoint(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
 			bitcount = 0;
 		}
 	}
-	GdFixCursor(psd);
+	if (restore_cursor)
+		GdFixCursor(psd);
+}
+
+/* Keep ordinary standalone bitmap callers' cursor lifetime unchanged. */
+void
+GdBitmapByPoint(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
+	const MWIMAGEBITS *imagebits, int clipresult)
+{
+	bitmap_by_point(psd, x, y, width, height, imagebits, clipresult, TRUE);
+}
+
+/* Only the outer drawing batch owns GdFixCursor. The precalculated
+ * visible clip has already checked/removed an overlapping cursor. */
+void
+GdBitmapByPointBatch(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
+	const MWIMAGEBITS *imagebits, int clipresult)
+{
+	bitmap_by_point(psd, x, y, width, height, imagebits, clipresult, FALSE);
 }
 
 /**

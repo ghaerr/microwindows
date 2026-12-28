@@ -223,6 +223,9 @@ void	GdDrawImage(PSD psd,MWCOORD x, MWCOORD y, PMWIMAGEHDR pimage);
 void	GdBitmap(PSD psd,MWCOORD x,MWCOORD y,MWCOORD width,MWCOORD height,const MWIMAGEBITS *imagebits);
 void	GdBitmapByPoint(PSD psd,MWCOORD x,MWCOORD y,MWCOORD width,MWCOORD height,
 			const MWIMAGEBITS *imagebits, int clipresult);
+/* Preclipped drawing batch: caller restores cursor after the complete draw. */
+void	GdBitmapByPointBatch(PSD psd,MWCOORD x,MWCOORD y,MWCOORD width,MWCOORD height,
+			const MWIMAGEBITS *imagebits, int clipresult);
 void	GdPoly(PSD psd,int count, MWPOINT *points);
 void	GdFillPoly(PSD psd,int count, MWPOINT *points);
 void	GdReadArea(PSD psd,MWCOORD x,MWCOORD y,MWCOORD width,MWCOORD height,MWPIXELVALHW *pixels);

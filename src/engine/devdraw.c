@@ -1304,6 +1304,7 @@ GdBitmapByPoint(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
 	MWCOORD maxx;
 	MWIMAGEBITS bitvalue = 0;	/* bitmap word value */
 	int bitcount;			/* number of bits left in bitmap word */
+	int orgclip = clipresult;
 
 #if MWPIXEL_FORMAT != MWPF_PALETTE
 	DPRINTF("Using slow GdBitmapByPoint\n");
@@ -1348,7 +1349,8 @@ GdBitmapByPoint(PSD psd, MWCOORD x, MWCOORD y, MWCOORD width, MWCOORD height,
 			bitcount = 0;
 		}
 	}
-	GdFixCursor(psd);
+	if (orgclip < 0)
+		GdFixCursor(psd);
 }
 
 /**

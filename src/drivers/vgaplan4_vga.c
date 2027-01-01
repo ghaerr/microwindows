@@ -102,6 +102,55 @@ vga_readpixel(PSD psd, MWCOORD x, MWCOORD y)
 	return c;
 }
 
+#if ELKS && defined(__ia16__)
+/* In VGA write mode 0, enabled Set/Reset and a full bit mask replace
+ * every bit in all selected planes in COPY mode. No latch read is needed.
+ * Keep byte writes for 8-bit EGA/VGA adapters and preserve ES. */
+static void
+vga_copybytes(FARADDR dst, unsigned count)
+{
+    unsigned offset = (unsigned)(unsigned long)dst;
+    unsigned segment = (unsigned)((unsigned long)dst >> 16);
+    __asm__ volatile (
+        "push %%es\n\tmov %%dx, %%es\n\tcld\n\trep stosb\n\tpop %%es"
+        : "+D"(offset), "+c"(count)
+        : "a"(0), "d"(segment) : "cc", "memory");
+}
+
+/* The caller has selected the color, COPY op and a visible scanline.
+ * Only partial first/last bytes require a latch read before writing. */
+static void
+vga_copyspan(FARADDR dst, MWCOORD x1, MWCOORD x2)
+{
+    unsigned count = (x2 >> 3) - (x1 >> 3) + 1;
+    unsigned char left = 0xff >> (x1 & 7);
+    unsigned char right = (unsigned char)(0xff << (7 - (x2 & 7)));
+
+    if (count == 1) {
+        select_and_set_mask(left & right);
+        RMW_FP(dst);
+        return;
+    }
+    if (left != 0xff) {
+        select_and_set_mask(left);
+        RMW_FP(dst);
+        ++dst;
+        --count;
+    }
+    if (right != 0xff)
+        --count;
+    if (count) {
+        select_and_set_mask(0xff);
+        vga_copybytes(dst, count);
+        dst += count;
+    }
+    if (right != 0xff) {
+        select_and_set_mask(right);
+        RMW_FP(dst);
+    }
+}
+#endif
+
 /* Draw horizontal line from x1,y to x2,y including final point*/
 static void
 vga_drawhorzline(PSD psd, MWCOORD x1, MWCOORD x2, MWCOORD y, MWPIXELVAL c)
@@ -176,12 +225,41 @@ vga_drawvertline(PSD psd, MWCOORD x, MWCOORD y1, MWCOORD y2, MWPIXELVAL c)
 	DRAWOFF;
 }
 
+#if ELKS && defined(__ia16__)
+/* GdFillRect passes wholly visible rectangles here. Partially clipped
+ * rectangles still take the normal line/clip path. Non-COPY ROPs and
+ * non-standard surfaces retain the generic rectangle implementation. */
+static void
+vga_fillrect(PSD psd, MWCOORD x1, MWCOORD y1, MWCOORD x2, MWCOORD y2, MWPIXELVAL c)
+{
+    FARADDR dst;
+    if (gr_mode != MWROP_COPY || !(psd->flags & PSF_SCREEN) ||
+        psd->portrait || psd->Update) {
+        gen_fillrect(psd, x1, y1, x2, y2, c);
+        return;
+    }
+    DRAWON;
+    set_color((int)c);
+    set_op(0);
+    dst = (FARADDR)SCREENBASE + (unsigned)y1 * BYTESPERLINE + (x1 >> 3);
+    while (y1++ <= y2) {
+        vga_copyspan(dst, x1, x2);
+        dst += BYTESPERLINE;
+    }
+    DRAWOFF;
+}
+#endif
+
 static SUBDRIVER vgaplan4_none = {
 	vga_drawpixel,
 	vga_readpixel,
 	vga_drawhorzline,
 	vga_drawvertline,
+#if ELKS && defined(__ia16__)
+    vga_fillrect,
+#else
 	gen_fillrect,
+#endif
 	vga_blit,
 	NULL,       /* FrameBlit*/
 	NULL,       /* FrameStretchBlit*/

@@ -246,6 +246,68 @@ vga_fillrect(PSD psd, MWCOORD x1, MWCOORD y1, MWCOORD x2, MWCOORD y2, MWPIXELVAL
     DRAWOFF;
 }
 
+/* Copy a clipped mono word-MSB mask, combining up to eight foreground
+ * pixels into each VGA byte write.  The source may start inside a word. */
+static void
+vga_BlitCopyMaskMonoWordMSB(PSD psd, PMWBLITPARMS gc)
+{
+	const unsigned char *row;
+	FARADDR addr;
+	MWCOORD y;
+
+	if (gc->width <= 0 || gc->height <= 0)
+		return;
+
+	row = (const unsigned char *)gc->data + (unsigned)gc->srcy * gc->src_pitch;
+	addr = (FARADDR)SCREENBASE + (unsigned)gc->dsty * BYTESPERLINE + (gc->dstx >> 3);
+
+	if (gc->usebg)
+		psd->FillRect(psd, gc->dstx, gc->dsty,
+			gc->dstx + gc->width - 1, gc->dsty + gc->height - 1,
+			gc->bg_pixelval);
+
+	DRAWON;
+	set_op(0);
+	set_color(gc->fg_pixelval);
+	select_mask();
+	for (y = 0; y < gc->height; ++y, row += gc->src_pitch, addr += BYTESPERLINE) {
+		const MWIMAGEBITS *words = (const MWIMAGEBITS *)row;
+		FARADDR dst = addr;
+		unsigned sx = gc->srcx;
+		unsigned left = gc->width;
+		unsigned lane = gc->dstx & 7;
+
+		while (left) {
+			unsigned take = 8 - lane;
+			unsigned shift = sx & 15;
+			unsigned bits, maskbits;
+
+			if (take > left)
+				take = left;
+
+			/* Align the next source bits at the high end of a word.
+			 * Read the next word only if this group crosses the boundary. */
+			bits = ((unsigned)words[sx >> 4] << shift) & 0xffffu;
+			if (shift + take > 16)
+				bits |= (unsigned)words[(sx >> 4) + 1] >> (16 - shift);
+
+			/* Place the source bits in the destination byte, masking
+			 * both clipped edges. Zero bits leave the byte untouched. */
+			maskbits = (bits >> (8 + lane)) &
+				(0xffu >> lane) & (0xffu << (8 - lane - take));
+			if (maskbits) {
+				set_mask(maskbits);
+				RMW_FP(dst);
+			}
+			sx += take;
+			left -= take;
+			lane = 0;
+			++dst;
+		}
+	}
+	DRAWOFF;
+}
+
 static SUBDRIVER vgaplan4_none = {
 	vga_drawpixel,
 	vga_readpixel,
@@ -257,7 +319,7 @@ static SUBDRIVER vgaplan4_none = {
 	NULL,       /* FrameStretchBlit*/
 	0, //linear4_convblit_copy_mask_mono_byte_msb,
 	NULL,       /* BlitCopyMaskMonoByteLSB*/
-	NULL,       /* BlitCopyMaskMonoWordMSB*/
+	vga_BlitCopyMaskMonoWordMSB,
 	NULL,       /* BlitBlendMaskAlphaByte*/
 	NULL,       /* BlitCopyRGBA8888*/
 	NULL,       /* BlitSrcOverRGBA8888*/

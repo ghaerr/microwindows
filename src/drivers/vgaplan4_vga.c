@@ -102,7 +102,6 @@ vga_readpixel(PSD psd, MWCOORD x, MWCOORD y)
 	return c;
 }
 
-#if ELKS && defined(__ia16__)
 /* In VGA write mode 0, enabled Set/Reset and a full bit mask replace
  * every bit in all selected planes in COPY mode. No latch read is needed.
  * Keep byte writes for 8-bit EGA/VGA adapters and preserve ES. */
@@ -149,7 +148,6 @@ vga_copyspan(FARADDR dst, MWCOORD x1, MWCOORD x2)
         RMW_FP(dst);
     }
 }
-#endif
 
 /* Draw horizontal line from x1,y to x2,y including final point*/
 static void
@@ -225,7 +223,6 @@ vga_drawvertline(PSD psd, MWCOORD x, MWCOORD y1, MWCOORD y2, MWPIXELVAL c)
 	DRAWOFF;
 }
 
-#if ELKS && defined(__ia16__)
 /* GdFillRect passes wholly visible rectangles here. Partially clipped
  * rectangles still take the normal line/clip path. Non-COPY ROPs and
  * non-standard surfaces retain the generic rectangle implementation. */
@@ -248,18 +245,13 @@ vga_fillrect(PSD psd, MWCOORD x1, MWCOORD y1, MWCOORD x2, MWCOORD y2, MWPIXELVAL
     }
     DRAWOFF;
 }
-#endif
 
 static SUBDRIVER vgaplan4_none = {
 	vga_drawpixel,
 	vga_readpixel,
 	vga_drawhorzline,
 	vga_drawvertline,
-#if ELKS && defined(__ia16__)
     vga_fillrect,
-#else
-	gen_fillrect,
-#endif
 	vga_blit,
 	NULL,       /* FrameBlit*/
 	NULL,       /* FrameStretchBlit*/

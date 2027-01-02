@@ -615,10 +615,14 @@ gen_drawtext(PMWFONT pfont, PSD psd, MWCOORD x, MWCOORD y,
 	/* pre-clip entire text area for speed*/
 	switch (clip = GdClipArea(psd, x, y, x + width - 1, y + height - 1)) {
 	case CLIP_VISIBLE:
-		/* fast clear background once for all characters if drawing point by point*/
-		if (!convblit && gr_usebg) {
+		/* The planar screen previously cleared the entire visible
+		 * string once. Keep that fast background fill with mask blits,
+		 * rather than clearing a rectangle for every glyph. */
+		if (gr_usebg && (!convblit ||
+		    ((psd->flags & PSF_SCREEN) && psd->planes == 4))) {
 			psd->FillRect(psd, x, y, x + width - 1, y + height - 1, gr_background);
 			gr_usebg = FALSE;
+			parms.usebg = FALSE;
 		}
 		break;
 

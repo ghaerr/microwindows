@@ -19,6 +19,8 @@
 #include "convblit.h"
 #define DEBUG_BLIT  0
 
+extern int gr_mode;
+
 /* find a conversion blit based on data format and blit op*/
 /* used by GdBitmap, GdArea and GdDrawImage*/
 MWBLITFUNC
@@ -83,6 +85,13 @@ GdFindConvBlit(PSD psd, MWIMGDATFMT data_format, int op)
 		break;
 	}
 #endif
+	/* Keep the planar screen's point raster operations for non-COPY
+	 * word masks. Packed format hooks keep their established routing. */
+	if (convblit && convblit == psd->BlitCopyMaskMonoWordMSB &&
+	    (psd->flags & PSF_SCREEN) && psd->planes == 4 &&
+	    gr_mode != MWROP_COPY)
+		return NULL;
+
 	return convblit;
 }
 
